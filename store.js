@@ -192,6 +192,7 @@ async function boot() {
   const c = readCfg();
   if (!c.url || !c.key) return setupScreen();
   sb = window.supabase.createClient(c.url, c.key, { auth: { persistSession: true, autoRefreshToken: true, detectSessionInUrl: true } });
+  A.callFn = (name, body) => sb.functions.invoke(name, { body: body || {} });
   sb.auth.onAuthStateChange((ev, session) => {
     if (ev === 'PASSWORD_RECOVERY') return newPasswordScreen();
     if (ev === 'SIGNED_IN' && session && !entered && !/type=recovery/.test(location.hash)) enter(session.user);

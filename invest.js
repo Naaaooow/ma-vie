@@ -105,7 +105,9 @@ function banners(trs) {
   if (held.length) {
     const last = held.map((l) => inst(l.ticker)?.priceDate || '').sort().pop();
     const age = last ? Math.round((new Date(A.TODAY) - new Date(last)) / 864e5) : null;
-    if (age == null || age > 7) out += `<p class="banner">${age == null ? 'Les prix n’ont pas encore été mis à jour' : 'Prix mis à jour il y a ' + age + ' jours'} : pense à les actualiser une fois par semaine. <button class="btn sm" type="button" data-act="inv-prices" style="margin-left:8px">Mettre à jour les prix</button></p>`;
+    if (age == null || age > 3) out += `<p class="banner">${age == null ? 'Les prix n’ont pas encore été mis à jour' : 'Certains prix datent de ' + age + ' jours'}. <button class="btn sm" type="button" data-act="inv-refresh" style="margin-left:8px">Actualiser les prix</button></p>`;
+    const miss = (A.setting('prices').failed || []).filter((t) => held.some((l) => l.ticker === tickId(t)));
+    if (miss.length) out += `<p class="banner">Prix introuvable automatiquement pour ${esc(miss.join(', '))} : vérifie le symbole (ex. TTE.PA pour Paris) ou saisis le prix à la main. <button class="btn sm" type="button" data-act="inv-prices" style="margin-left:8px">Saisir un prix</button></p>`;
   }
   const curs = new Set(S.wallets.map((w) => w.currency).concat(S.instruments.map((i) => i.currency)).filter(Boolean));
   if (curs.size > 1 && !rate()) out += '<p class="banner">Tu as des montants en $ et en € : indique le taux de change dans « Mettre à jour les prix » pour les additionner correctement.</p>';
@@ -145,6 +147,21 @@ function moveCard(lines, cur) {
   return `<section class="card" style="flex:2 1 320px"><div class="head" style="align-items:center"><div><h2 class="h">Mouvements</h2><p class="lbl" style="margin-top:4px">Plus fortes variations des prix</p></div>${A.seg('mv', [['w', 'Semaine'], ['m', 'Mois'], ['q', '3 mois']], k)}</div>
   ${list.length ? `<div class="list">${list.map((x) => `<div class="item"><span class="av">${esc(x.l.ticker[0] || '?')}</span><div class="grow"><div style="font-weight:600">${esc(x.l.name)}</div><div class="lbl">${esc(x.l.ticker)}</div></div><div style="text-align:right"><div class="${A.cls(x.r)}" style="font-weight:600">${A.pct(x.r)}</div><div class="lbl">${A.money(x.amt, true, x.l.cur)}</div></div></div>`).join('')}</div>` : '<p class="lbl">Les variations apparaissent quand tu as mis à jour les prix au moins deux fois sur la période</p>'}</section>`;
 }
+/* prix automatiques : la fonction « prix » de Supabase (CoinGecko, Kraken, Yahoo, Stooq, BCE) ; à l'ouverture si les prix ont plus d'une heure */
+let pricing = false;
+A.refreshPrices = async (manual) => {
+  if (!A.callFn || S.offline || pricing || !S.trades.length) return;
+  const at = A.setting('prices').at;
+  if (!manual && at && Date.now() - Date.parse(at) < 60 * 60 * 1000) return;
+  pricing = true; if (manual) A.toast('Actualisation des prix…');
+  try {
+    const { data, error } = await A.callFn('prix'); if (error) throw error;
+    const r = data && data.report && data.report[0];
+    if (manual) A.toast(data && data.skipped ? 'Les prix sont déjà à jour' : r ? r.ok.length + ' prix actualisé' + (r.ok.length > 1 ? 's' : '') + (r.failed.length ? ' · introuvable : ' + r.failed.join(', ') : '') : 'Prix actualisés');
+  } catch (e) { if (manual) A.toast('Les sources de prix ne répondent pas pour l’instant. Réessaie plus tard.'); }
+  finally { pricing = false; }
+};
+const pricesNote = () => { const at = A.setting('prices').at; if (!at) return ''; const d = new Date(at), today = d.toDateString() === new Date().toDateString(); return ' · prix ' + (today ? 'à jour à ' + d.toLocaleTimeString('fr-FR', { hour: '2-digit', minute: '2-digit' }) : 'du ' + d.toLocaleDateString('fr-FR', { day: 'numeric', month: 'short' })); };
 const heroVal = (st, to, label) => ({ label, value: A.money(st.value, false, to), chip: st.cost || st.value ? `${A.money(st.latent, true, to)} · ${A.pct(st.cost ? st.latent / st.cost : 0)} depuis l’achat` : '', ccls: A.cls(st.latent) });
 const walletSw = (active) => [['#investissements', 'Tous les portefeuilles', !active], ...S.wallets.map((w) => ['#pf-' + w.id, esc(w.name), w.id === active]), '-', ['wal-new', '+ Nouveau portefeuille']];
 const btnTr = (wid) => `<button class="btn pri" type="button" data-act="tr-new"${wid ? ` data-id="${esc(wid)}"` : ''}>+ Transaction</button>`;
@@ -158,9 +175,9 @@ function overview() {
   const to = disp();
   if (!S.wallets.length) return `${A.status()}${A.hero({ title: 'Investissements' })}${tabs('investissements')}<div class="empty"><h2 class="h">Crée ton premier portefeuille</h2><p style="margin:0;max-width:480px">Un portefeuille par compte : CTO, PEA, assurance-vie… Ensuite, ajoute tes achats et ventes : les positions, plus-values et graphiques se calculent tout seuls.</p><button class="btn pri" type="button" data-act="wal-new">+ Nouveau portefeuille</button></div>`;
   const st = stats(S.trades, to), lines = st.lines;
-  const head = A.hero({ title: 'Investissements', sw: walletSw(null), sub: S.wallets.length + ' portefeuille' + (S.wallets.length > 1 ? 's' : '') + ' · affiché en ' + (to === 'USD' ? 'dollars' : 'euros'), ...heroVal(st, to, 'Capital total'),
+  const head = A.hero({ title: 'Investissements', sw: walletSw(null), sub: S.wallets.length + ' portefeuille' + (S.wallets.length > 1 ? 's' : '') + ' · affiché en ' + (to === 'USD' ? 'dollars' : 'euros') + pricesNote(), ...heroVal(st, to, 'Capital total'),
     acts: [btnTr(), btnImp()],
-    more: [['inv-prices', 'Mettre à jour les prix'], ['div-new', '+ Dividende'], '-', ['inv-cur', to === 'USD' ? 'Afficher en euros' : 'Afficher en dollars', to === 'USD' ? 'EUR' : 'USD'], ['wal-new', '+ Nouveau portefeuille']] });
+    more: [['inv-refresh', 'Actualiser les prix'], ['inv-prices', 'Saisir un prix à la main'], ['div-new', '+ Dividende'], '-', ['inv-cur', to === 'USD' ? 'Afficher en euros' : 'Afficher en dollars', to === 'USD' ? 'EUR' : 'USD'], ['wal-new', '+ Nouveau portefeuille']] });
   const by = (f) => { const m = {}; lines.forEach((l) => (m[f(l)] = (m[f(l)] || 0) + l.valTo)); return Object.entries(m).sort((a, b) => b[1] - a[1]).map(([name, v]) => ({ name, v })); };
   const split = A.ui('split', 'p');
   const splitRows = split === 'p' ? S.wallets.map((w) => ({ name: w.name, v: stats(S.trades.filter((t) => t.wallet === w.id), to).value })).filter((x) => x.v > 0) : by(split === 's' ? (l) => l.sector : (l) => l.country);
@@ -194,9 +211,9 @@ function walletPage(id) {
     <td class="n ${A.cls(l.latent)}" style="font-weight:600">${A.money(l.latent, true, l.cur)}<div style="font-size:12px;font-weight:500">${A.pct(l.perf)}</div></td>
     <td class="n"><button class="btn ghost sm" type="button" data-act="inst-edit" data-id="${esc(l.ticker)}">Modifier</button></td></tr>`; }).join('');
   return `${A.status()}
-  ${A.hero({ back: ['investissements', 'Investissements'], title: esc(w.name), sw: walletSw(id), sub: `${esc(w.type || '')} · ${esc(to)} · ${lines.length} position${lines.length > 1 ? 's' : ''}`, ...heroVal(st, to, 'Valeur du portefeuille'),
+  ${A.hero({ back: ['investissements', 'Investissements'], title: esc(w.name), sw: walletSw(id), sub: `${esc(w.type || '')} · ${esc(to)} · ${lines.length} position${lines.length > 1 ? 's' : ''}${pricesNote()}`, ...heroVal(st, to, 'Valeur du portefeuille'),
     acts: [btnTr(id), btnImp(id)],
-    more: [['inv-prices', 'Mettre à jour les prix'], ['div-new', '+ Dividende', id], '-', ['goto', 'Gérer le portefeuille', 'gererpf'], ['wal-new', '+ Nouveau portefeuille']] })}
+    more: [['inv-refresh', 'Actualiser les prix'], ['inv-prices', 'Saisir un prix à la main'], ['div-new', '+ Dividende', id], '-', ['goto', 'Gérer le portefeuille', 'gererpf'], ['wal-new', '+ Nouveau portefeuille']] })}
   ${walletTabs(id, 'pos', trs.length)}
   ${banners(trs)}${kpis(st, divsOf(id), to)}
   ${evoCard(trs, to, 'Évolution du portefeuille')}
@@ -231,7 +248,7 @@ function dividendsPage() {
   }
   const max = Math.max(1, ...cols.map((c) => c.t));
   const chart = `<div class="chart" role="img" aria-label="Dividendes par mois, 12 mois passés et 12 à venir" style="padding-top:18px">${cols.map((c, i) => `<div class="col${c.m === curM ? ' today' : ''}" title="${esc(A.monthLong(c.m))} : ${esc(A.money(c.t, false, to))}"><em>${c.t ? esc(c.t < 100 ? c.t.toFixed(2).replace('.', ',') : kfmt(c.t)) : ''}</em><div class="up" style="flex-grow:1;flex-direction:column;justify-content:flex-end;align-items:center">${[['e', 'var(--accent-dim)'], ['c', 'var(--accent)'], ['p', 'var(--gain)']].map(([k, col]) => c[k] ? `<i style="height:${(c[k] / max * 100).toFixed(1)}%;background:${col};border-radius:3px;margin-top:1px"></i>` : '').join('')}</div><small>${i % 3 === 0 ? esc(A.monthShort(c.m)) : ''}</small></div>`).join('')}</div>`;
-  return `${A.status()}${A.hero({ title: 'Investissements', acts: ['<button class="btn pri" type="button" data-act="div-new">+ Dividende</button>', btnImp()], more: [['tr-new', '+ Transaction'], ['inv-prices', 'Mettre à jour les prix']] })}${tabs('inv-dividendes')}
+  return `${A.status()}${A.hero({ title: 'Investissements', acts: ['<button class="btn pri" type="button" data-act="div-new">+ Dividende</button>', btnImp()], more: [['tr-new', '+ Transaction'], ['inv-refresh', 'Actualiser les prix']] })}${tabs('inv-dividendes')}
   <div class="kpis">
     ${A.kpi('Reçus sur 12 mois', A.money(rec, false, to), 'Cette année : ' + A.money(thisY, false, to))}
     ${A.kpi('À venir', A.money(conf + est, false, to), `<span class="meter" style="display:flex;margin:4px 0 6px"><i style="width:${conf + est ? (conf / (conf + est) * 100).toFixed(0) : 0}%"></i><i style="width:${conf + est ? (est / (conf + est) * 100).toFixed(0) : 0}%;background:var(--accent-dim)"></i></span>Confirmé ${A.money(conf, false, to)} · estimé ${A.money(est, false, to)}`)}
@@ -400,6 +417,7 @@ Object.assign(A.acts, {
   'inv-display': (el) => A.put('settings', 'invest', { ...cfg(), display: el.value }),
   'inv-cur': (el, id) => A.put('settings', 'invest', { ...cfg(), display: id }),
   'inv-prices': () => formPrices(),
+  'inv-refresh': () => A.refreshPrices(true),
   'tr-new': (el, id) => formTrade(null, id || (A.route().sub === 'pf' ? A.route().id : null)),
   'tr-edit': (el, id) => A.get('trades', id) && formTrade(A.get('trades', id)),
   'tr-del': (el, id) => A.remove('trades', id, 'Transaction supprimée'),
