@@ -209,6 +209,68 @@ A.line = (pts, opts = {}) => {
     <div class="yax">${ticks.slice().reverse().map((v) => `<span>${A.esc(opts.fmt ? opts.fmt(v) : Math.round(v))}</span>`).join('')}</div></div>
     <div class="xax"><span>${A.esc(A.dayLabel(pts[0].d))}</span><span>${A.esc(A.dayLabel(A.isoDay(new Date((t0 + t1) / 2))))}</span><span>${A.esc(A.dayLabel(pts[pts.length - 1].d))}</span></div>`;
 };
+/* courbe d'évolution : grand chiffre au-dessus, courbe lisse, pointillés pour l'investi, on la parcourt du doigt ou de la souris */
+A.evoLabel = (p, mode, cur, last) => mode === 'p'
+  ? { v: (p.v >= 0 ? '+' : '−') + Math.abs(p.v).toFixed(2).replace('.', ',') + ' %', d: 'de plus-value', c: p.v > 0.004 ? 'pos' : p.v < -0.004 ? 'neg' : '', t: last ? 'Aujourd’hui' : A.dayLabel(p.d) }
+  : { v: A.money(p.v, false, cur), d: A.money(p.v - p.b, true, cur) + ' · ' + A.pct(p.b ? (p.v - p.b) / p.b : 0), c: A.cls(p.v - p.b), t: last ? 'Aujourd’hui' : A.dayLabel(p.d) };
+A.evo = (pts, o = {}) => {
+  const n = pts.length, id = 'ev' + (++cvId), pm = o.mode === 'p';
+  const vals = pts.flatMap((p) => pm ? [p.v] : [p.v, p.b]).filter((x) => x != null && isFinite(x));
+  let mn = Math.min(...vals), mx = Math.max(...vals); if (pm) { mn = Math.min(mn, 0); mx = Math.max(mx, 0); }
+  const pad = (mx - mn) * 0.14 || Math.abs(mx) * 0.1 || 1; mn -= pad; mx += pad * 0.6;
+  const Y = (v) => +(300 - (v - mn) / (mx - mn) * 300).toFixed(1), X = (i) => i * 1000 / (n - 1);
+  const ys = pts.map((p) => Y(p.v)), yb = pm ? null : pts.map((p) => Y(p.b));
+  const d = smooth(ys.map((y, i) => [X(i), y])), db = yb ? smooth(yb.map((y, i) => [X(i), y])) : '';
+  const L = A.evoLabel(pts[n - 1], o.mode, o.cur, true);
+  const data = JSON.stringify(pts.map((p) => pm ? [p.d, +p.v.toFixed(3)] : [p.d, +p.v.toFixed(2), +p.b.toFixed(2)]));
+  return `<div class="evo" data-mode="${pm ? 'p' : 'v'}" data-cur="${A.esc(o.cur || 'EUR')}" data-pts='${A.esc(data)}'>
+    <div class="ev-head"><span class="ev-v">${A.esc(L.v)}</span><span class="ev-d ${L.c}">${A.esc(L.d)}</span><span class="ev-date">${A.esc(L.t)}</span></div>
+    <div class="ev-plot"><svg viewBox="0 0 1000 300" preserveAspectRatio="none" aria-hidden="true" data-ys="${ys.join(',')}"${yb ? ` data-yb="${yb.join(',')}"` : ''}>
+      <defs><linearGradient id="${id}g" x1="0" y1="0" x2="0" y2="1"><stop offset="0" style="stop-color:var(--accent-line);stop-opacity:.24"/><stop offset="1" style="stop-color:var(--accent-line);stop-opacity:0"/></linearGradient></defs>
+      ${pm ? `<line class="ev-zero" x1="0" x2="1000" y1="${Y(0)}" y2="${Y(0)}"/>` : ''}
+      <path class="ev-area" d="${d}L1000,300L0,300Z" fill="url(#${id}g)"/>
+      ${db ? `<path class="ev-inv" d="${db}"/>` : ''}
+      <path class="ev-line" d="${d}"/>
+    </svg><i class="ev-cur"></i><i class="ev-dot"></i><i class="ev-end" style="left:100%;top:${(ys[n - 1] / 3).toFixed(2)}%"></i></div>
+    <div class="ev-x"><span>${A.esc(A.dayLabel(pts[0].d))}</span>${pm ? '' : '<span class="ev-key"><i></i>investi</span>'}<span>Aujourd’hui</span></div>
+  </div>`;
+};
+const parseYs = (s) => (s ? s.split(',').map(Number) : null);
+const evoAnimate = (el) => {
+  const svg = el.querySelector('svg'); if (!svg) return;
+  const ys = parseYs(svg.dataset.ys), yb = parseYs(svg.dataset.yb), prev = svg._prev; svg._prev = { ys, yb };
+  if (!prev || A.calm.matches || prev.ys.length !== ys.length || prev.ys.every((y, i) => y === ys[i])) return;
+  const line = svg.querySelector('.ev-line'), area = svg.querySelector('.ev-area'), inv = svg.querySelector('.ev-inv');
+  const fromB = prev.yb || ys, t0 = performance.now(), D = 480, ease = (t) => 1 - Math.pow(1 - t, 3), N = ys.length;
+  const path = (arr) => smooth(arr.map((y, i) => [i * 1000 / (N - 1), y]));
+  cancelAnimationFrame(svg._raf);
+  const step = (now) => {
+    const k = ease(Math.min(1, (now - t0) / D)), cy = ys.map((y, i) => prev.ys[i] + (y - prev.ys[i]) * k), p = path(cy);
+    line.setAttribute('d', p); area.setAttribute('d', p + 'L1000,300L0,300Z');
+    if (inv && yb) inv.setAttribute('d', path(yb.map((y, i) => fromB[i] + (y - fromB[i]) * k)));
+    if (k < 1) svg._raf = requestAnimationFrame(step);
+  };
+  step(t0); svg._raf = requestAnimationFrame(step);
+};
+const evoShow = (el, i) => {
+  if (el._raw !== el.dataset.pts) { el._raw = el.dataset.pts; el._pts = JSON.parse(el.dataset.pts); }
+  const pts = el._pts, n = pts.length, last = i == null || i >= n - 1; if (i == null) i = n - 1;
+  const [d, v, b] = pts[i], L = A.evoLabel({ d, v, b }, el.dataset.mode, el.dataset.cur, last);
+  const q = (s) => el.querySelector(s);
+  q('.ev-v').textContent = L.v; q('.ev-d').textContent = L.d; q('.ev-d').className = 'ev-d ' + L.c; q('.ev-date').textContent = L.t;
+  const ys = parseYs(q('svg').dataset.ys), x = (i / (n - 1) * 100).toFixed(2) + '%';
+  q('.ev-cur').style.left = x; q('.ev-dot').style.left = x; q('.ev-dot').style.top = (ys[i] / 3).toFixed(2) + '%';
+};
+const evoBind = (el) => {
+  if (el._bound) return; el._bound = true;
+  const plot = el.querySelector('.ev-plot');
+  const at = (e) => { const r = plot.getBoundingClientRect(), n = JSON.parse(el.dataset.pts).length; return Math.round(Math.min(1, Math.max(0, (e.clientX - r.left) / r.width)) * (n - 1)); };
+  const move = (e) => { el.classList.add('scrub'); evoShow(el, at(e)); };
+  const off = () => { el.classList.remove('scrub'); evoShow(el, null); };
+  plot.addEventListener('pointerdown', move); plot.addEventListener('pointermove', move);
+  plot.addEventListener('pointerleave', off); plot.addEventListener('pointercancel', off); plot.addEventListener('pointerup', (e) => { if (e.pointerType !== 'mouse') off(); });
+};
+A.afterPaint = () => document.querySelectorAll('.evo').forEach((el) => { evoBind(el); evoAnimate(el); if (!el.classList.contains('scrub')) evoShow(el, null); });
 A.PALETTE = ['var(--accent)', '#7D8DA6', '#86AD97', '#C49A7A', '#9C9CA3', '#6E9FA8', '#B58C9E', '#A3B07A', '#5F6670', '#C9B98A'];
 A.donut = (rows, center, unit) => {
   const tot = A.sum(rows, (r) => r.v) || 1; let acc = 0;
@@ -310,6 +372,7 @@ A.render = () => {
   try { html = (A.views[rt.mod] || A.views.accueil)(rt); }
   catch (e) { console.error(e); html = '<p class="banner">Cet écran a rencontré un problème d’affichage. Tes données ne sont pas touchées.</p>'; }
   paint(main, html, same);
+  try { A.afterPaint && A.afterPaint(); } catch (e) { console.error(e); }
   if (!same) { main.querySelectorAll('.fresh').forEach((n) => n.classList.remove('fresh')); main.querySelectorAll('.scroll.end').forEach((e) => (e.scrollLeft = e.scrollWidth)); window.scrollTo(0, y); }
   lastKey = key;
   const m = A.MODULES.find((x) => x.id === rt.mod);

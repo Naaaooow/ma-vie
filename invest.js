@@ -28,11 +28,24 @@ function positions(trs, upTo) {
   }
   return m;
 }
+/* prix d'un jour donné : interpolé entre deux points connus (la courbe glisse au lieu de faire des marches) */
+let hRef = null, hMap = new Map();
+const histOf = (ticker) => {
+  if (hRef !== S.instruments) { hRef = S.instruments; hMap = new Map(); }
+  const k = tickId(ticker); if (hMap.has(k)) return hMap.get(k);
+  const i = inst(ticker), m = new Map((i && i.history) || []);
+  if (i && i.price != null && i.priceDate) m.set(i.priceDate, +i.price);
+  const h = [...m].filter((x) => isFinite(x[1])).sort((a, b) => a[0].localeCompare(b[0])).map(([d, p]) => [d, +p, new Date(d + 'T00:00').getTime()]);
+  hMap.set(k, h); return h;
+};
 function priceAt(ticker, d) {
-  const i = inst(ticker); let best = null;
-  for (const [dd, pp] of (i && i.history) || []) { if (dd <= d) best = pp; else break; }
-  if (best == null && i && i.price != null && i.priceDate && i.priceDate <= d) best = i.price;
-  return best;
+  const h = histOf(ticker); if (!h.length || d < h[0][0]) return null;
+  const t = new Date(d + 'T00:00').getTime();
+  for (let j = 0; j < h.length; j++) {
+    if (h[j][0] === d) return h[j][1];
+    if (h[j][0] > d) { const a = h[j - 1], b = h[j]; return a[1] + (b[1] - a[1]) * (t - a[2]) / ((b[2] - a[2]) || 1); }
+  }
+  return h[h.length - 1][1];
 }
 const priceNow = (ticker, fallback) => { const i = inst(ticker); return i && i.price != null ? i.price : fallback; };
 function stats(trs, to) {
@@ -52,15 +65,24 @@ function valueAt(trs, d, to) {
   for (const p of Object.values(pos)) { if (p.qty <= 0) continue; const pr = priceAt(p.ticker, d) ?? p.lastPrice; v += conv(p.qty * pr, p.cur, to); c += conv(p.cost, p.cur, to); }
   return { v, c };
 }
+/* valeur et montant investi jour par jour, de la première transaction à aujourd'hui */
 function evolution(trs, to) {
   if (!trs.length) return [];
-  const first = sorted(trs)[0].date, tick = new Set(trs.map((t) => tickId(t.ticker)));
-  const ds = new Set(trs.map((t) => t.date)); ds.add(A.TODAY);
-  S.instruments.forEach((i) => { if (tick.has(i.id)) (i.history || []).forEach(([d]) => { if (d >= first && d <= A.TODAY) ds.add(d); }); });
-  let dates = [...ds].filter((d) => d <= A.TODAY).sort();
-  if (dates.length > 160) { const k = Math.ceil(dates.length / 160); dates = dates.filter((_, i) => i % k === 0 || i === dates.length - 1); }
-  const out = [];
-  dates.forEach((d, i) => { const x = valueAt(trs, d, to); if (i && out.length) { const prev = out[out.length - 1], pd = A.addDays(d, -1); if (pd > prev.d) out.push({ d: pd, v: prev.v, b: prev.b }); } out.push({ d, v: x.v, b: x.c }); });
+  const first = sorted(trs)[0].date; if (first > A.TODAY) return [];
+  const days = Math.round((new Date(A.TODAY + 'T00:00') - new Date(first + 'T00:00')) / 864e5), step = Math.max(1, Math.ceil(days / 700)), out = [];
+  for (let d = first; d < A.TODAY; d = A.addDays(d, step)) { const x = valueAt(trs, d, to); out.push({ d, v: x.v, b: x.c }); }
+  const x = valueAt(trs, A.TODAY, to); out.push({ d: A.TODAY, v: x.v, b: x.c });
+  return out;
+}
+/* même nombre de points quelle que soit la période : la courbe peut se transformer en douceur d'une période à l'autre */
+function resample(sub, N) {
+  const T = (d) => new Date(d + 'T00:00').getTime(), t0 = T(sub[0].d), t1 = T(sub[sub.length - 1].d), out = []; let j = 0;
+  for (let k = 0; k < N; k++) {
+    const t = t0 + (t1 - t0) * k / (N - 1);
+    while (j < sub.length - 2 && T(sub[j + 1].d) <= t) j++;
+    const a = sub[j], b = sub[j + 1] || a, ta = T(a.d), tb = T(b.d), f = tb > ta ? Math.min(1, Math.max(0, (t - ta) / (tb - ta))) : 0;
+    out.push({ d: k === N - 1 ? sub[sub.length - 1].d : A.isoDay(new Date(t)), v: a.v + (b.v - a.v) * f, b: a.b + (b.b - a.b) * f });
+  }
   return out;
 }
 const flow = (t, to) => { const c = curOf(t.ticker, t.wallet), g = (+t.qty || 0) * (+t.price || 0); return conv(t.side === 'sell' ? -(g - (+t.fees || 0)) : g + (+t.fees || 0), c, to); };
@@ -122,15 +144,17 @@ function kpis(st, divs, to) {
   </div>`;
 }
 function evoCard(trs, to, title) {
-  const all = evolution(trs, to), per = A.ui('per', '1A'), mode = A.ui('evo', 'v');
-  const cut = { '1M': A.addDays(A.TODAY, -31), '6M': A.addDays(A.TODAY, -183), '1A': A.addDays(A.TODAY, -365), Tout: '0000' }[per] || '0000';
-  let pts = all.filter((p) => p.d >= cut); const before = all.filter((p) => p.d < cut).pop(); if (before) pts.unshift({ ...before, d: cut });
+  const day = evolution(trs, to), per = A.ui('per', '1A'), mode = A.ui('evo', 'v');
+  const head = `<div class="ev-top"><h2 class="h">${title}</h2>${A.seg('evo', [['v', 'Valeur'], ['p', '%']], mode)}</div>`;
+  if (day.length < 2) return `<section class="card evo-card">${head}<p class="lbl">La courbe apparaît le lendemain de ta première transaction.</p></section>`;
+  const cut = { '1M': A.addDays(A.TODAY, -30), '6M': A.addDays(A.TODAY, -182), '1A': A.addDays(A.TODAY, -365), Tout: '0000' }[per] || '0000';
+  let sub = day.filter((p) => p.d >= cut); if (sub.length < 2) sub = day.slice(-2);
+  let pts = resample(sub, 120);
   if (mode === 'p') pts = pts.map((p) => ({ d: p.d, v: p.b ? (p.v - p.b) / p.b * 100 : 0 }));
-  return `<section class="card"><div class="head" style="align-items:center"><div><h2 class="h">${title}</h2><p class="lbl" style="margin-top:4px">${mode === 'p' ? 'Plus-value latente en % de l’investi' : 'Valeur et montant investi, en ' + (to === 'USD' ? '$' : '€')}</p></div>
-    <div class="bar">${A.seg('evo', [['v', 'Valeur'], ['p', '%']], mode)}${A.seg('per', [['1M', '1M'], ['6M', '6M'], ['1A', '1A'], ['Tout', 'Tout']], per)}</div></div>
-    ${A.line(pts, { aria: 'Évolution', fmt: mode === 'p' ? (v) => v.toFixed(1).replace('.', ',') + ' %' : (v) => kfmt(v) + (to === 'USD' ? ' $' : ' €'), empty: 'La courbe apparaît après ta première transaction.' })}
-    ${mode === 'v' && pts.length > 1 ? '<div class="legend2"><span><i style="background:var(--gain)"></i>Valeur</span><span><i style="background:var(--muted2)"></i>Investi</span></div>' : ''}</section>`;
+  return `<section class="card evo-card">${head}${A.evo(pts, { mode, cur: to })}
+    <div class="ev-per">${A.seg('per', [['1M', '1M'], ['6M', '6M'], ['1A', '1A'], ['Tout', 'Tout']], per)}</div></section>`;
 }
+
 function heatCards(trs, to) {
   const h = heatRows(trs, to);
   if (!h.perf.length) return '';
