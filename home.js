@@ -30,6 +30,6 @@ A.views.accueil = () => {
     ${live.length ? `<div class="list">${rows}</div>` : `<div class="empty"><p style="margin:0">Crée ton premier business pour suivre ce qu’il te rapporte</p><button class="btn pri" type="button" data-act="biz-new">+ Business</button></div>`}</section>`;
   const todoCard = `<section class="card" style="flex:1 1 340px"><div class="head"><div><h2 class="h">À faire</h2><p class="lbl">${acts.length ? acts.length + ' action' + (acts.length > 1 ? 's' : '') + ' en cours' : 'Aucune action en cours'}</p></div><button class="btn sm" type="button" data-act="act-new">+ Action</button></div>
     ${acts.length ? `<div class="list">${acts.slice(0, 6).map(A.actionRow).join('')}</div>` : '<p class="lbl">Tes prochaines actions business apparaîtront ici</p>'}</section>`;
-  return `${A.status()}${hero}${tiles}${curve}<div class="row">${bizCard}${todoCard}</div>`;
+  return `${A.status()}${hero}${A.backupNag ? A.backupNag() : ''}${tiles}${curve}<div class="row">${bizCard}${todoCard}</div>`;
 };
 })();

@@ -14,7 +14,7 @@ A.views.reglages = () => {
     <section class="card"><h2 class="h">Sur ton iPhone</h2>
       ${standalone() ? '<p style="margin:0">C’est bon : tu utilises déjà l’appli installée</p>' : `<ol class="steps" style="margin:0"><li>Ouvre ce site dans <b>Safari</b>.</li><li>Touche <b>Partager</b> (le carré avec une flèche).</li><li>Choisis <b>Sur l’écran d’accueil</b>, puis <b>Ajouter</b>.</li></ol><p class="lbl">L’icône « Ma vie » s’ouvre ensuite en plein écran, comme une appli.${isIOS ? '' : ' Sur ordinateur, Chrome et Edge proposent aussi « Installer » dans la barre d’adresse.'}</p>`}</section>
   </div>
-  <section class="card"><div><h2 class="h">Sauvegarde</h2><p class="lbl" style="margin-top:4px">${count} élément${count > 1 ? 's' : ''} enregistrés. Télécharge une copie de temps en temps, ou importe une sauvegarde.</p></div>
+  <section class="card"><div><h2 class="h">Sauvegarde</h2><p class="lbl" style="margin-top:4px">${count} élément${count > 1 ? 's' : ''} enregistrés · ${lastBackup()}</p><p class="lbl" style="margin-top:4px">${isIOS ? 'Sur iPhone, choisis « Enregistrer dans Fichiers » pour la garder dans iCloud Drive.' : 'Le fichier arrive dans tes Téléchargements.'} Une copie par mois suffit.</p></div>
     <div class="bar"><button class="btn" type="button" data-act="export">Télécharger mes données</button><label class="btn" style="cursor:pointer">Importer une sauvegarde<input type="file" accept="application/json,.json" id="importFile" hidden></label></div></section>
   <section class="card"><div><h2 class="h">Modules affichés</h2><p class="lbl">Ce qui apparaît dans le menu. Masquer un module ne supprime rien</p></div>
     <div class="list">${A.MODULES.filter((m) => m.id !== 'accueil' && m.id !== 'reglages').map((m) => `<label class="item" style="cursor:pointer"><input type="checkbox" data-act="mod-toggle" data-id="${esc(m.id)}" ${A.hiddenMods().includes(m.id) ? '' : 'checked'}><span class="grow">${esc(m.name)}</span></label>`).join('')}</div></section>
@@ -22,13 +22,34 @@ A.views.reglages = () => {
     ${acc.baked ? '' : '<button class="btn ghost sm" type="button" data-act="reset-cfg" style="align-self:flex-start;color:var(--loss)">Changer de base de données</button>'}</section>`;
 };
 
-function exportData() {
+/* dernière copie téléchargée : gardée dans les réglages, donc la même sur le téléphone et l'ordinateur */
+const backupAt = () => (A.setting('backup').at || '').slice(0, 10);
+const backupAge = () => { const d = backupAt(); return d ? Math.round((new Date(A.TODAY + 'T00:00') - new Date(d + 'T00:00')) / 864e5) : null; };
+function lastBackup() {
+  const d = backupAt(), age = backupAge();
+  return !d ? 'aucune copie téléchargée pour l’instant' : 'dernière copie ' + (age === 0 ? 'aujourd’hui' : age === 1 ? 'hier' : 'le ' + esc(A.dayLabel(d)));
+}
+/* rappel discret sur l'accueil : seulement s'il y a des données depuis plus d'un mois et pas de copie depuis 30 jours */
+A.backupNag = () => {
+  const age = backupAge(); if (age != null && age < 30) return '';
+  const firsts = A.COLS.flatMap((c) => S[c].map((r) => r.date || r.created || '')).filter((d) => /^\d{4}-\d{2}-\d{2}/.test(d)).sort();
+  if (!firsts.length || firsts[0].slice(0, 10) > A.addDays(A.TODAY, -30)) return '';
+  return `<p class="banner">${age == null ? 'Tu n’as pas encore de copie de tes données' : 'Ta dernière copie de tes données date de ' + age + ' jours'}. <button class="btn sm" type="button" data-act="export" style="margin-left:8px">Faire une copie</button></p>`;
+};
+async function exportData() {
   const out = { app: 'ma-vie', version: 1, exported: new Date().toISOString(), data: {} };
   A.COLS.forEach((c) => (out.data[c] = S[c].map((r) => ({ ...r }))));
-  const blob = new Blob([JSON.stringify(out, null, 1)], { type: 'application/json' });
-  const a = document.createElement('a'); a.href = URL.createObjectURL(blob); a.download = 'ma-vie-sauvegarde-' + A.TODAY + '.json';
+  const name = 'ma-vie-sauvegarde-' + A.TODAY + '.json', text = JSON.stringify(out, null, 1), n = A.sum(A.COLS, (c) => S[c].length);
+  const done = (msg) => { A.put('settings', 'backup', { at: new Date().toISOString(), n }); A.toast(msg); };
+  if (isIOS || /Android/i.test(navigator.userAgent)) {
+    try {
+      const file = new File([text], name, { type: 'application/json' });
+      if (navigator.canShare && navigator.canShare({ files: [file] })) { await navigator.share({ files: [file], title: 'Sauvegarde Ma vie' }); return done('Copie enregistrée'); }
+    } catch (e) { if (e && e.name === 'AbortError') return; }
+  }
+  const a = document.createElement('a'); a.href = URL.createObjectURL(new Blob([text], { type: 'application/json' })); a.download = name;
   document.body.appendChild(a); a.click(); setTimeout(() => { URL.revokeObjectURL(a.href); a.remove(); }, 1000);
-  A.toast('Sauvegarde téléchargée');
+  done('Copie téléchargée');
 }
 async function importData(file) {
   let j; try { j = JSON.parse(await file.text()); } catch (e) { return A.toast('Ce fichier n’est pas une sauvegarde valide'); }
