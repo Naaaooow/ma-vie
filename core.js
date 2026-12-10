@@ -1,0 +1,344 @@
+/* Ma vie — cœur : données, navigation, formulaires, graphiques partagés */
+(() => {
+const A = (window.App = {});
+A.COLS = ['biz', 'ops', 'actions', 'notes', 'ideas', 'expenses', 'wallets', 'trades', 'instruments', 'dividends', 'events', 'skills', 'practice', 'milestones', 'habits', 'days', 'sport', 'goals', 'settings', 'accounts', 'reviews'];
+A.MODULES = [
+  { id: 'accueil', name: 'Accueil', short: 'Accueil' },
+  { id: 'business', name: 'Business', short: 'Business' },
+  { id: 'depenses', name: 'Dépenses', short: 'Dépenses' },
+  { id: 'investissements', name: 'Investissements', short: 'Invest.' },
+  { id: 'competences', name: 'Compétences', short: 'Skills' },
+  { id: 'vie-perso', name: 'Vie perso', short: 'Perso' },
+  { id: 'reglages', name: 'Réglages', short: 'Réglages' }
+];
+A.views = {}; A.acts = {}; A.changes = {};
+
+/* ---------- utilitaires ---------- */
+const pad = (A.pad = (n) => String(n).padStart(2, '0'));
+const isoDay = (A.isoDay = (d) => d.getFullYear() + '-' + pad(d.getMonth() + 1) + '-' + pad(d.getDate()));
+A.TODAY = isoDay(new Date());
+A.esc = (v) => String(v ?? '').replace(/[&<>"']/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' })[c]);
+const NF = {};
+A.money = (n, signed, cur) => { cur = cur || 'EUR'; NF[cur] = NF[cur] || new Intl.NumberFormat('fr-FR', { style: 'currency', currency: cur, currencyDisplay: 'narrowSymbol' }); return (signed && n > 0.004 ? '+' : '') + NF[cur].format(n || 0).replace('-', '−'); };
+const NP = {};
+/* prix unitaire : plus de décimales pour les petits prix (crypto à moins de 10) */
+A.price = (n, cur) => { n = +n || 0; if (Math.abs(n) >= 10) return A.money(n, false, cur); cur = cur || 'EUR'; NP[cur] = NP[cur] || new Intl.NumberFormat('fr-FR', { style: 'currency', currency: cur, currencyDisplay: 'narrowSymbol', minimumFractionDigits: 2, maximumFractionDigits: 6 }); return NP[cur].format(n).replace('-', '−'); };
+A.pct = (r, signed = true) => (r == null || !isFinite(r)) ? '—' : (signed && r > 0.00004 ? '+' : '') + (r * 100).toFixed(2).replace('.', ',').replace('-', '−') + ' %';
+A.hours = (h) => { const m = Math.round((h || 0) * 60); return Math.floor(m / 60) + ' h' + (m % 60 ? ' ' + pad(m % 60) : ''); };
+A.monthAdd = (m, k) => { const [y, mo] = m.split('-').map(Number); const d = new Date(y, mo - 1 + k, 1); return d.getFullYear() + '-' + pad(d.getMonth() + 1); };
+A.monthLong = (m) => { const [y, mo] = m.split('-').map(Number); const s = new Date(y, mo - 1, 1).toLocaleDateString('fr-FR', { month: 'long', year: 'numeric' }); return s[0].toUpperCase() + s.slice(1); };
+A.monthShort = (m) => { const [y, mo] = m.split('-').map(Number); return new Date(y, mo - 1, 1).toLocaleDateString('fr-FR', { month: 'short' }).replace('.', ''); };
+A.dayLabel = (iso) => iso ? new Date(iso.slice(0, 10) + 'T00:00').toLocaleDateString('fr-FR', { day: 'numeric', month: 'short', year: iso.slice(0, 4) === A.TODAY.slice(0, 4) ? undefined : 'numeric' }) : '';
+A.dayLong = (iso) => { const s = new Date(iso + 'T00:00').toLocaleDateString('fr-FR', { weekday: 'long', day: 'numeric', month: 'long' }); return s[0].toUpperCase() + s.slice(1); };
+A.addDays = (iso, k) => { const d = new Date(iso + 'T00:00'); d.setDate(d.getDate() + k); return isoDay(d); };
+A.weekStart = (iso) => { const d = new Date(iso + 'T00:00'); const wd = (d.getDay() + 6) % 7; d.setDate(d.getDate() - wd); return isoDay(d); };
+A.uid = () => (crypto.randomUUID ? crypto.randomUUID() : Date.now().toString(36) + Math.random().toString(36).slice(2)).replace(/-/g, '');
+A.num = (v) => { const n = parseFloat(String(v ?? '').replace(',', '.').replace(/[\s  ]/g, '')); return isFinite(n) ? n : NaN; };
+A.dec = (v) => (v == null || v === '' ? '' : String(v).replace('.', ','));
+A.sum = (arr, f) => arr.reduce((s, x) => s + (f ? f(x) : x), 0);
+A.now = () => new Date().toISOString();
+A.cls = (v) => (v < -0.004 ? 'neg' : v > 0.004 ? 'pos' : '');
+
+/* ---------- état ---------- */
+const S = (A.S = { loaded: {}, month: A.TODAY.slice(0, 7), db: null, mode: 'wait', readOnly: false, slow: false, error: false, ui: {} });
+A.COLS.forEach((c) => (S[c] = []));
+A.get = (col, id) => S[col].find((x) => x.id === id);
+A.setting = (id) => A.get('settings', id) || {};
+/* modules affichés dans le menu : Vie perso (santé) masqué par défaut, réactivable dans Réglages */
+A.hiddenMods = () => A.setting('app').hidden ?? ['vie-perso'];
+A.strip = (row) => { const { id, ...d } = row; return d; };
+
+/* ---------- stockage ---------- */
+A.put = async (col, id, data) => {
+  if (S.readOnly) return A.toast('Tes données sont en lecture seule ici');
+  if (!S.db) { const a = S[col]; const i = a.findIndex((x) => x.id === id); const row = { id, ...data }; if (i < 0) a.push(row); else a[i] = row; A.render(); return; }
+  try { await S.db.collection(col).doc(id).set(data); } catch (e) { A.dbError(e); }
+};
+A.patch = (col, id, changes) => { const r = A.get(col, id); return A.put(col, id, { ...(r ? A.strip(r) : {}), ...changes }); };
+A.del = async (col, id) => {
+  if (!S.db) { S[col] = S[col].filter((x) => x.id !== id); return; }
+  await S.db.collection(col).doc(id).delete();
+};
+A.remove = async (col, id, label) => {
+  const row = A.get(col, id); if (!row) return;
+  try { await A.del(col, id); } catch (e) { return A.dbError(e); }
+  if (!S.db) A.render();
+  A.toast(label, () => A.put(col, id, A.strip(row)));
+};
+A.removeMany = async (groups) => {
+  try { for (const [col, rows] of groups) for (const r of rows) await A.del(col, r.id); } catch (e) { A.dbError(e); }
+  if (!S.db) A.render();
+};
+A.dbError = (e) => {
+  const code = e && e.code;
+  if (code === 'invalid_argument' || code === 'revoked') { S.readOnly = true; A.render(); A.toast('Impossible d’enregistrer : tu n’as pas le droit de modifier ces données'); }
+  else if (code === 'quota_exceeded') A.toast('La base est pleine : supprime d’anciennes données pour continuer');
+  else A.toast(navigator.onLine === false ? 'Pas de réseau : la modification n’a pas été enregistrée.' : 'L’enregistrement a échoué. Réessaie dans un instant.');
+};
+async function connect() {
+  const db = A.dbProvider ? await A.dbProvider() : null;
+  if (!db) { S.mode = 'local'; A.COLS.forEach((c) => (S.loaded[c] = true)); A.render(); return; }
+  S.db = db; S.mode = 'db';
+  const timer = setTimeout(() => { S.slow = true; A.render(); }, 10000);
+  let queued = false;
+  const later = () => { if (queued) return; queued = true; requestAnimationFrame(() => { queued = false; A.render(); }); };
+  A.COLS.forEach((col) => {
+    db.collection(col).onSnapshot((snap) => {
+      S[col] = snap.docs.map((d) => ({ id: d.id, ...d.data() }));
+      S.loaded[col] = true;
+      if (!snap.metadata.fromCache && A.COLS.every((c) => S.loaded[c])) { clearTimeout(timer); S.slow = false; }
+      later();
+    }, (e) => { clearTimeout(timer); S.loaded[col] = true; S.slow = false; if (e.code === 'revoked') S.readOnly = true; S.error = true; later(); });
+  });
+  if (db.loadAll) db.loadAll().then(() => { S.error = false; S.offline = false; clearTimeout(timer); S.slow = false; later(); }).catch((e) => { clearTimeout(timer); S.slow = false; if (e && e.code === 'invalid_argument') S.error = true; else S.offline = true; A.COLS.forEach((c) => (S.loaded[c] = true)); later(); });
+}
+
+/* ---------- morceaux d'interface ---------- */
+A.status = () => {
+  if (S.offline) return '<p class="banner">Hors connexion : tu vois tes dernières données enregistrées sur cet appareil. Les modifications seront possibles dès le retour du réseau.</p>';
+  if (S.error) return '<p class="banner">Une partie de tes données n’a pas pu être chargée. Recharge la page plus tard.</p>';
+  if (S.slow) return '<p class="banner">Tes données mettent du temps à arriver : ce que tu vois n’est peut-être pas à jour</p>';
+  if (S.mode === 'local') return '<p class="banner">Mode essai : rien n’est enregistré</p>';
+  if (S.readOnly) return '<p class="banner">Lecture seule : tu peux consulter mais pas modifier</p>';
+  return '';
+};
+/* en-tête en panneau : titre (avec sélecteur), grand chiffre, pastille, 2 boutons et un menu « ••• » pour le reste */
+const menuItem = (m) => m === '-' ? '<hr>' : m[0].startsWith('#')
+  ? `<a href="${A.esc(m[0])}"${m[2] ? ' class="on" aria-current="page"' : ''}>${m[1]}</a>`
+  : `<button type="button" data-act="${m[0]}"${m[2] != null && m[2] !== '' ? ` data-id="${A.esc(m[2])}"` : ''}>${m[1]}</button>`;
+A.menu = (items) => `<div class="menu">${items.filter(Boolean).map(menuItem).join('')}</div>`;
+A.hero = (o) => {
+  const acts = Array.isArray(o.acts) ? o.acts.filter(Boolean).join('') : (o.acts || ''), more = (o.more || []).filter(Boolean);
+  const h1 = `<h1 class="${o.small ? 'ph-k' : 'ph-t'}">${o.title}</h1>`;
+  return `<section class="ph">${o.back ? `<a class="ph-back" href="#${A.esc(o.back[0])}">‹ ${o.back[1]}</a>` : ''}`
+    + (o.sw ? `<details class="sw"><summary>${h1}<span class="caret" aria-hidden="true">▾</span></summary>${A.menu(o.sw)}</details>` : h1)
+    + (o.sub ? `<p class="ph-sub">${o.sub}</p>` : '') + (o.nav || '')
+    + (o.label ? `<p class="ph-l">${o.label}</p>` : '') + (o.value != null ? `<p class="ph-v ${o.vcls || ''}">${o.value}</p>` : '')
+    + (o.chip ? `<span class="ph-chip ${o.ccls || ''}">${o.chip}</span>` : '') + (o.extra || '')
+    + (acts || more.length ? `<div class="ph-acts">${acts}${more.length ? `<details class="more"><summary class="btn" aria-label="Plus d’actions">•••</summary>${A.menu(more)}</details>` : ''}</div>` : '')
+    + '</section>';
+};
+A.head = (kicker, title, buttons, extra) => A.hero({ sub: kicker, title, acts: buttons, extra });
+A.monthName = (m) => A.monthLong(m).split(' ')[0].toLowerCase();
+A.kpi = (label, value, sub, cls, href) => `<${href ? `a href="${href}"` : 'div'} class="card kpi"${href ? ' style="text-decoration:none;color:inherit"' : ''}><p class="lbl">${label}</p><div class="v ${cls || ''}">${value}</div>${sub ? `<p class="lbl">${sub}</p>` : ''}</${href ? 'a' : 'div'}>`;
+A.monthNav = (label) => {
+  const isCur = S.month === A.TODAY.slice(0, 7);
+  return `<div class="head" style="align-items:center"><div class="bar"><button class="btn sm" type="button" data-act="month" data-d="-1" aria-label="Mois précédent">‹</button><strong style="min-width:150px;text-align:center">${A.esc(A.monthLong(S.month))}</strong><button class="btn sm" type="button" data-act="month" data-d="1" aria-label="Mois suivant"${isCur ? ' disabled' : ''}>›</button>${isCur ? '' : '<button class="btn ghost sm" type="button" data-act="month" data-d="0">Ce mois-ci</button>'}</div>${label ? `<p class="lbl">${A.esc(label)}</p>` : ''}</div>`;
+};
+A.seg = (key, opts, cur) => `<div class="segb" role="group">${opts.map(([v, l]) => `<button type="button" class="${v === cur ? 'on' : ''}" aria-pressed="${v === cur}" data-act="ui" data-k="${key}" data-v="${v}">${l}</button>`).join('')}</div>`;
+A.ui = (k, def) => (S.ui[k] ?? def);
+/* courbe lisse (monotone, sans dépassement) dans un repère 0..1000 */
+const smooth = (P) => {
+  const n = P.length; if (n < 2) return '';
+  if (n === 2) return `M${P[0][0]},${P[0][1]}L${P[1][0]},${P[1][1]}`;
+  const dx = [], m = [];
+  for (let i = 0; i < n - 1; i++) { dx[i] = (P[i + 1][0] - P[i][0]) || 1e-6; m[i] = (P[i + 1][1] - P[i][1]) / dx[i]; }
+  const t = [m[0]];
+  for (let i = 1; i < n - 1; i++) t[i] = m[i - 1] * m[i] <= 0 ? 0 : (m[i - 1] + m[i]) / 2;
+  t[n - 1] = m[n - 2];
+  for (let i = 0; i < n - 1; i++) {
+    if (m[i] === 0) { t[i] = 0; t[i + 1] = 0; continue; }
+    const a = t[i] / m[i], b = t[i + 1] / m[i], q = a * a + b * b;
+    if (q > 9) { const k = 3 / Math.sqrt(q); t[i] = k * a * m[i]; t[i + 1] = k * b * m[i]; }
+  }
+  let d = `M${P[0][0].toFixed(1)},${P[0][1].toFixed(1)}`;
+  for (let i = 0; i < n - 1; i++) d += `C${(P[i][0] + dx[i] / 3).toFixed(1)},${(P[i][1] + t[i] * dx[i] / 3).toFixed(1)} ${(P[i + 1][0] - dx[i] / 3).toFixed(1)},${(P[i + 1][1] - t[i + 1] * dx[i] / 3).toFixed(1)} ${P[i + 1][0].toFixed(1)},${P[i + 1][1].toFixed(1)}`;
+  return d;
+};
+A.smooth = smooth;
+A.kfmt = (v) => { const a = Math.abs(v); const t = a >= 1e6 ? (v / 1e6).toFixed(1) + 'M' : a >= 1e4 ? Math.round(v / 1e3) + 'k' : a >= 1e3 ? (v / 1e3).toFixed(1) + 'k' : a >= 10 || v === Math.round(v) ? String(Math.round(v)) : v.toFixed(1); return t.replace('.0k', 'k').replace('.', ','); };
+const nice = (mx) => { if (mx <= 0) return 1; const p = Math.pow(10, Math.floor(Math.log10(mx))), f = mx / p; return (f <= 1 ? 1 : f <= 2 ? 2 : f <= 2.5 ? 2.5 : f <= 5 ? 5 : 10) * p; };
+let cvId = 0;
+/* série mensuelle ou hebdomadaire : [{label, v, cur, title, c}] ; opts : cls (spend, acc), max, goal, aria */
+A.bars = (series, opts = {}) => {
+  const n = series.length; if (!n) return '';
+  const id = 'cv' + (++cvId);
+  const vals = series.map((x) => x.v || 0);
+  const hiRaw = Math.max(0, ...vals, opts.max || 0, opts.goal || 0), loRaw = Math.min(0, ...vals);
+  const hi = nice(hiRaw * 1.08), lo = loRaw < 0 ? -nice(-loRaw * 1.08) : 0;
+  const Y = (v) => 40 + (hi - v) / ((hi - lo) || 1) * 920;
+  const pad = n > 1 ? 28 : 500, X = (i) => n > 1 ? pad + i * (1000 - 2 * pad) / (n - 1) : 500;
+  const P = series.map((x, i) => [X(i), Y(x.v || 0)]), d = smooth(P), y0 = Y(0);
+  const col = opts.color || (opts.cls === 'spend' || opts.cls === 'acc' ? 'var(--accent-line)' : 'var(--gain)');
+  const area = `${d}L${P[n - 1][0].toFixed(1)},${y0.toFixed(1)}L${P[0][0].toFixed(1)},${y0.toFixed(1)}Z`;
+  const ticks = lo < 0 ? [hi, 0, lo] : [hi, hi / 2, 0];
+  const signed = lo < 0;
+  const svg = `<svg viewBox="0 0 1000 1000" preserveAspectRatio="none" aria-hidden="true">
+    <defs><linearGradient id="${id}g" x1="0" y1="0" x2="0" y2="1"><stop offset="0" stop-color="var(--curve-fill)" stop-opacity="1"/><stop offset="1" stop-color="var(--curve-fill)" stop-opacity="0"/></linearGradient>
+    ${signed ? `<linearGradient id="${id}n" x1="0" y1="1" x2="0" y2="0"><stop offset="0" stop-color="var(--loss)" stop-opacity=".22"/><stop offset="1" stop-color="var(--loss)" stop-opacity="0"/></linearGradient>
+    <clipPath id="${id}a"><rect x="0" y="0" width="1000" height="${y0.toFixed(1)}"/></clipPath><clipPath id="${id}b"><rect x="0" y="${y0.toFixed(1)}" width="1000" height="${(1000 - y0).toFixed(1)}"/></clipPath>` : ''}</defs>
+    ${ticks.map((v) => `<line x1="0" x2="1000" y1="${Y(v).toFixed(1)}" y2="${Y(v).toFixed(1)}" stroke="var(--rule)" vector-effect="non-scaling-stroke"/>`).join('')}
+    ${opts.goal ? `<line x1="0" x2="1000" y1="${Y(opts.goal).toFixed(1)}" y2="${Y(opts.goal).toFixed(1)}" stroke="var(--muted2)" stroke-dasharray="4 4" vector-effect="non-scaling-stroke"/>` : ''}
+    ${signed ? `<path d="${area}" fill="url(#${id}g)" clip-path="url(#${id}a)"/><path d="${area}" fill="url(#${id}n)" clip-path="url(#${id}b)"/>
+      <path d="${d}" fill="none" stroke="${col}" stroke-width="2" vector-effect="non-scaling-stroke" clip-path="url(#${id}a)"/><path d="${d}" fill="none" stroke="var(--loss)" stroke-width="2" vector-effect="non-scaling-stroke" clip-path="url(#${id}b)"/>`
+      : `<path d="${area}" fill="url(#${id}g)"/><path d="${d}" fill="none" stroke="${col}" stroke-width="2" vector-effect="non-scaling-stroke"/>`}
+  </svg>`;
+  const pct = (v, t) => (v / 10).toFixed(2) + '%';
+  const dots = series.map((x, i) => {
+    const neg = (x.v || 0) < 0, c = x.c && x.c !== 'var(--accent-dim)' ? x.c : '';
+    const cls = 'cv-dot' + (x.cur ? ' cur' : '') + (c ? ' hit' : '') + (neg ? ' neg' : '');
+    return `<i class="${cls}" style="left:${pct(P[i][0])};top:${pct(P[i][1])}" title="${A.esc(x.title || '')}"></i>${x.cur ? `<b class="cv-val${P[i][0] > 860 ? ' r' : P[i][0] < 140 ? ' l' : ''}" style="left:${pct(P[i][0])};top:${pct(P[i][1])}">${A.esc(x.top || (opts.fmt ? opts.fmt(x.v || 0) : A.kfmt(x.v || 0)))}</b>` : ''}`;
+  }).join('');
+  const ylab = ticks.map((v) => `<span style="top:${pct(Y(v))}">${A.esc(opts.fmt ? opts.fmt(v) : A.kfmt(v))}</span>`).join('');
+  const xlab = series.map((x, i) => `<span class="${i % 2 ? 'odd' : ''}${x.cur ? ' cur' : ''}" style="left:${pct(P[i][0])}">${A.esc(x.label)}</span>`).join('');
+  return `<div class="curve ${opts.cls || ''}" role="img" aria-label="${A.esc(opts.aria || '')}"><div class="cv-plot">${svg}<div class="cv-y">${ylab}</div>${dots}</div><div class="cv-x">${xlab}</div></div>`;
+};
+A.spark = (vals, w = 100, h = 30, color = 'var(--gain)') => {
+  if (!vals || vals.length < 2) return '<span class="lbl">—</span>';
+  const mn = Math.min(...vals), mx = Math.max(...vals), r = (mx - mn) || 1;
+  const pts = vals.map((v, i) => (i * w / (vals.length - 1)).toFixed(1) + ',' + (h - 2 - (v - mn) / r * (h - 4)).toFixed(1)).join(' ');
+  return `<svg viewBox="0 0 ${w} ${h}" preserveAspectRatio="none" aria-hidden="true" style="width:100%;max-width:120px;height:${h}px"><polyline points="${pts}" fill="none" stroke="${color}" stroke-width="1.5" vector-effect="non-scaling-stroke"/></svg>`;
+};
+/* courbe : points [{d, v, b}] (b = seconde série facultative) */
+A.line = (pts, opts = {}) => {
+  if (pts.length < 2) return `<p class="lbl">${opts.empty || 'Pas encore assez de données pour tracer la courbe.'}</p>`;
+  const t0 = new Date(pts[0].d).getTime(), t1 = new Date(pts[pts.length - 1].d).getTime() || t0 + 1;
+  const vals = pts.flatMap((p) => [p.v, p.b]).filter((x) => x != null && isFinite(x));
+  let mn = Math.min(0, ...vals), mx = Math.max(...vals); if (mx === mn) mx = mn + 1;
+  const X = (d) => (((new Date(d).getTime() - t0) / ((t1 - t0) || 1)) * 1000).toFixed(1), Y = (v) => (290 - (v - mn) / (mx - mn) * 280).toFixed(1);
+  const path = (k) => smooth(pts.filter((p) => p[k] != null && isFinite(p[k])).map((p) => [+X(p.d), +Y(p[k])]));
+  const main = path('v'), sec = path('b');
+  const ticks = [0, 0.5, 1].map((f) => mn + (mx - mn) * f);
+  return `<div class="line"><svg viewBox="0 0 1000 300" preserveAspectRatio="none" role="img" aria-label="${A.esc(opts.aria || '')}">
+    ${ticks.map((v) => `<line x1="0" x2="1000" y1="${Y(v)}" y2="${Y(v)}" stroke="var(--rule)" vector-effect="non-scaling-stroke"/>`).join('')}
+    ${mn < 0 ? `<line x1="0" x2="1000" y1="${Y(0)}" y2="${Y(0)}" stroke="var(--line)" vector-effect="non-scaling-stroke"/>` : ''}
+    <defs><linearGradient id="evo-g" x1="0" y1="0" x2="0" y2="1"><stop offset="0" stop-color="var(--curve-fill)" stop-opacity="1"/><stop offset="1" stop-color="var(--curve-fill)" stop-opacity="0"/></linearGradient></defs>
+    <path d="${main}L1000,${Y(Math.max(mn, 0))}L0,${Y(Math.max(mn, 0))}Z" fill="url(#evo-g)"/>
+    ${sec ? `<path d="${sec}" fill="none" stroke="var(--muted2)" stroke-width="1.5" stroke-dasharray="4 4" vector-effect="non-scaling-stroke"/>` : ''}
+    <path d="${main}" fill="none" stroke="var(--gain)" stroke-width="2" vector-effect="non-scaling-stroke"/></svg>
+    <div class="yax">${ticks.slice().reverse().map((v) => `<span>${A.esc(opts.fmt ? opts.fmt(v) : Math.round(v))}</span>`).join('')}</div></div>
+    <div class="xax"><span>${A.esc(A.dayLabel(pts[0].d))}</span><span>${A.esc(A.dayLabel(A.isoDay(new Date((t0 + t1) / 2))))}</span><span>${A.esc(A.dayLabel(pts[pts.length - 1].d))}</span></div>`;
+};
+A.PALETTE = ['var(--accent)', '#7D8DA6', '#86AD97', '#C49A7A', '#9C9CA3', '#6E9FA8', '#B58C9E', '#A3B07A', '#5F6670', '#C9B98A'];
+A.donut = (rows, center, unit) => {
+  const tot = A.sum(rows, (r) => r.v) || 1; let acc = 0;
+  const bg = 'conic-gradient(' + rows.map((r, i) => { const a = acc; acc += r.v / tot * 100; return `${r.c || A.PALETTE[i % 10]} ${a.toFixed(2)}% ${acc.toFixed(2)}%`; }).join(', ') + ')';
+  return `<div class="donutw"><div class="donut" role="img" aria-label="${A.esc(rows.map((r) => r.name + ' ' + A.pct(r.v / tot, false)).join(', '))}" style="background:${rows.length ? bg : 'var(--rule)'}"><div><b>${A.esc(center)}</b><span>${A.esc(unit)}</span></div></div>
+  <div class="legend">${rows.map((r, i) => `<div><i style="background:${r.c || A.PALETTE[i % 10]}"></i><span>${A.esc(r.name)}</span><b>${A.pct(r.v / tot, false)}</b></div>`).join('')}</div></div>`;
+};
+A.treemap = (items) => {
+  const out = [];
+  const lay = (list, x, y, w, h) => {
+    if (!list.length) return;
+    if (list.length === 1) { out.push({ ...list[0], x, y, w, h }); return; }
+    const tot = A.sum(list, (i) => i.v); let acc = 0, k = 0;
+    while (k < list.length - 1 && acc + list[k].v <= tot / 2) acc += list[k++].v;
+    if (k === 0) { acc = list[0].v; k = 1; }
+    const f = acc / tot;
+    if (w >= h) { lay(list.slice(0, k), x, y, w * f, h); lay(list.slice(k), x + w * f, y, w * (1 - f), h); }
+    else { lay(list.slice(0, k), x, y, w, h * f); lay(list.slice(k), x, y + h * f, w, h * (1 - f)); }
+  };
+  lay(items.filter((i) => i.v > 0).sort((a, b) => b.v - a.v), 0, 0, 100, 100);
+  return `<div class="tmap" role="img" aria-label="Carte : taille selon le poids, couleur selon la performance">${out.map((t) => `<div style="left:${t.x}%;top:${t.y}%;width:${t.w}%;height:${t.h}%"><div style="background:${t.bg}"><b>${A.esc(t.name)}</b><span>${A.esc(t.sub || '')}</span></div></div>`).join('')}</div>`;
+};
+A.tone = (r) => `color-mix(in srgb, var(--${r >= 0 ? 'gain' : 'loss'}) ${Math.round(Math.min(70, 14 + Math.abs(r) * 400))}%, var(--card))`;
+A.heat = (rows) => `<div class="scroll end"><div class="heat"><span></span>${['J', 'F', 'M', 'A', 'M', 'J', 'J', 'A', 'S', 'O', 'N', 'D'].map((m) => `<span class="hm">${m}</span>`).join('')}<span class="hm">Année</span>
+  ${rows.map((r) => `<span class="hy">${r.year}</span>${r.cells.map((c) => `<span class="hc" style="background:${c.bg}" title="${A.esc(c.title || '')}">${A.esc(c.t)}</span>`).join('')}<span class="hc" style="background:${r.total.bg}">${A.esc(r.total.t)}</span>`).join('')}</div></div>`;
+A.hbars = (rows, fmt) => {
+  const maxP = Math.max(0, ...rows.map((r) => r.v)), maxN = Math.max(0, ...rows.map((r) => -r.v));
+  const S2 = Math.max(maxP, 3 * maxN) || 1;
+  return `<div class="hbars">${rows.map((r) => `<div><b>${A.esc(r.name)}</b><span class="nb"><i style="width:${r.v < 0 ? Math.min(100, -r.v / (S2 / 3) * 100) : 0}%"></i></span><span class="pb"><i style="width:${r.v > 0 ? r.v / S2 * 100 : 0}%"></i></span><em class="${A.cls(r.v)}">${A.esc(fmt(r.v))}</em><small>${A.esc(r.amt || '')}</small></div>`).join('')}</div>`;
+};
+
+/* ---------- formulaires ---------- */
+const dlg = document.getElementById('dlg'), form = document.getElementById('dlgForm');
+let onSave = null;
+A.open = (title, body, save, submitLabel, danger) => {
+  form.innerHTML = `<h2 class="h" style="font-size:20px">${title}</h2>${body}<p class="err" id="formErr"></p><div class="bar" style="justify-content:flex-end"><button class="btn" type="button" data-close>Annuler</button><button class="btn pri${danger ? ' danger' : ''}" type="submit">${submitLabel || 'Enregistrer'}</button></div>`;
+  onSave = save;
+  dlg.showModal();
+  const first = form.querySelector('input:not([type=radio]):not([type=checkbox]),select,textarea'); if (first) first.focus();
+};
+form.addEventListener('submit', (e) => {
+  e.preventDefault();
+  const fd = {}; new FormData(form).forEach((v, k) => { if (k in fd) fd[k] = [].concat(fd[k], v); else fd[k] = v; });
+  const msg = onSave ? onSave(fd, form) : null;
+  if (typeof msg === 'string') { form.querySelector('#formErr').textContent = msg; return; }
+  A.closeDlg();
+});
+A.closeDlg = () => { if (!dlg.open || dlg.classList.contains('closing')) return; if (A.calm.matches) { dlg.close(); return; } dlg.classList.add('closing'); setTimeout(() => { dlg.classList.remove('closing'); dlg.close(); }, 160); };
+dlg.addEventListener('cancel', (e) => { e.preventDefault(); A.closeDlg(); });
+dlg.addEventListener('click', (e) => { if (e.target === dlg) A.closeDlg(); });
+form.addEventListener('click', (e) => { if (e.target.closest('[data-close]')) A.closeDlg(); });
+form.addEventListener('change', (e) => { const f = A.changes[e.target.dataset.on]; if (f) f(e.target, form); });
+form.addEventListener('input', (e) => { const f = A.changes[e.target.dataset.oninput]; if (f) f(e.target, form); });
+A.radios = (name, opts, cur) => `<div class="seg" role="radiogroup">${opts.map(([v, l]) => `<label><input type="radio" name="${name}" value="${v}"${v === cur ? ' checked' : ''} data-on="${name}"><span>${l}</span></label>`).join('')}</div>`;
+A.options = (opts, cur) => opts.map(([v, l]) => `<option value="${A.esc(v)}"${v === cur ? ' selected' : ''}>${A.esc(l)}</option>`).join('');
+A.field = (label, inner, extra) => `<label class="f"${extra || ''}>${label}${inner}</label>`;
+
+/* ---------- message ---------- */
+const tEl = document.getElementById('toast'), tMsg = document.getElementById('toastMsg'), tUndo = document.getElementById('toastUndo');
+let tTimer = null, tFn = null;
+A.toast = (msg, undo) => { tMsg.textContent = msg; tFn = undo || null; tUndo.hidden = !undo; tEl.hidden = false; clearTimeout(tTimer); tTimer = setTimeout(() => (tEl.hidden = true), undo ? 7000 : 3500); };
+tUndo.addEventListener('click', () => { if (tFn) tFn(); tFn = null; tEl.hidden = true; });
+
+/* ---------- navigation ---------- */
+A.route = () => {
+  const h = (location.hash || '').slice(1);
+  if (h.startsWith('biz-')) return { mod: 'business', sub: h.slice(4) };
+  if (h.startsWith('pf-')) return { mod: 'investissements', sub: 'pf', id: h.slice(3) };
+  if (h === 'inv-dividendes') return { mod: 'investissements', sub: 'div' };
+  if (h === 'inv-calendrier') return { mod: 'investissements', sub: 'cal' };
+  if (h === 'inv-import') return { mod: 'investissements', sub: 'imp' };
+  if (h === 'inv-transactions') return { mod: 'investissements', sub: 'tx' };
+  if (h.startsWith('tx-')) return { mod: 'investissements', sub: 'tx', id: h.slice(3) };
+  return { mod: A.MODULES.some((m) => m.id === h) ? h : 'accueil' };
+};
+const ready = () => A.COLS.every((c) => S.loaded[c]);
+/* fluidité : sur la même page on ne remplace que ce qui change (les transitions CSS jouent, rien ne clignote) */
+A.calm = matchMedia('(prefers-reduced-motion: reduce)');
+let lastKey = '';
+const MORPH = { morphStyle: 'innerHTML', ignoreActiveValue: true, callbacks: {
+  beforeAttributeUpdated: (name, el, how) => !(name === 'open' && el.tagName === 'DETAILS' && how === 'remove'),
+  afterNodeAdded: (n) => { if (n.nodeType === 1 && n.matches('tr,.item,.kpi,.card,.chip')) n.classList.add('fresh'); }
+} };
+const paint = (el, html, same) => { if (same && window.Idiomorph) { try { Idiomorph.morph(el, html, MORPH); return; } catch (e) { console.error(e); } } el.innerHTML = html; };
+A.render = () => {
+  const rt = A.route();
+  const nav = document.getElementById('nav'), sl = nav.scrollLeft;
+  const hid = A.hiddenMods();
+  paint(nav, A.MODULES.filter((m) => !hid.includes(m.id) || m.id === rt.mod).map((m) => `<a class="nav${m.id === rt.mod ? ' on' : ''}" href="#${m.id}"${m.id === rt.mod ? ' aria-current="page"' : ''}><span class="nl">${m.name}</span><span class="ns">${m.short || m.name}</span></a>`).join(''), nav.children.length > 0);
+  nav.scrollLeft = sl;
+  const setl = document.querySelector('.setlink'); if (setl) { setl.classList.toggle('on', rt.mod === 'reglages'); setl.toggleAttribute('aria-current', rt.mod === 'reglages'); }
+  const on = nav.querySelector('.on'), nr = nav.getBoundingClientRect(), or = on && on.getBoundingClientRect();
+  if (or && nr.width && (or.left < nr.left || or.right > nr.right)) nav.scrollLeft += or.left - nr.left - 8;
+  const main = document.getElementById('main');
+  if (!ready()) { main.innerHTML = '<p class="lbl">Chargement de tes données…</p>' + A.status(); lastKey = ''; return; }
+  const key = [rt.mod, rt.sub || '', rt.id || ''].join('/'), same = key === lastKey;
+  const y = window.scrollY;
+  let html;
+  try { html = (A.views[rt.mod] || A.views.accueil)(rt); }
+  catch (e) { console.error(e); html = '<p class="banner">Cet écran a rencontré un problème d’affichage. Tes données ne sont pas touchées.</p>'; }
+  paint(main, html, same);
+  if (!same) { main.querySelectorAll('.fresh').forEach((n) => n.classList.remove('fresh')); main.querySelectorAll('.scroll.end').forEach((e) => (e.scrollLeft = e.scrollWidth)); window.scrollTo(0, y); }
+  lastKey = key;
+  const m = A.MODULES.find((x) => x.id === rt.mod);
+  document.title = (rt.mod === 'accueil' ? 'Ma vie' : (A.pageTitle || m.name) + ' · Ma vie'); A.pageTitle = null;
+};
+
+/* ---------- événements ---------- */
+A.acts.month = (el) => { const d = +el.dataset.d; S.month = d === 0 ? A.TODAY.slice(0, 7) : A.monthAdd(S.month, d); A.render(); };
+A.acts.ui = (el) => { S.ui[el.dataset.k] = el.dataset.v; A.render(); };
+document.addEventListener('click', (e) => {
+  const b = e.target.closest('[data-act]'); if (!b || b.type === 'checkbox' || b.closest('dialog')) return;
+  const f = A.acts[b.dataset.act]; if (f) { e.preventDefault(); f(b, b.dataset.id); }
+});
+document.addEventListener('change', (e) => {
+  const c = e.target; if (c.closest('dialog')) return;
+  const f = A.acts[c.dataset.act]; if (f && (c.type === 'checkbox' || c.tagName === 'SELECT')) f(c, c.dataset.id);
+});
+const closeMenus = (keep) => document.querySelectorAll('details.more[open],details.sw[open]').forEach((d) => { if (d !== keep) d.removeAttribute('open'); });
+document.addEventListener('click', (e) => { const d = e.target.closest('details.more,details.sw'); closeMenus(d && !e.target.closest('.menu a,.menu button') ? d : null); }, true);
+document.addEventListener('keydown', (e) => { if (e.key === 'Escape') closeMenus(); });
+A.smooth = (fn) => { if (document.startViewTransition && !A.calm.matches && !document.hidden) document.startViewTransition(fn); else fn(); };
+window.addEventListener('hashchange', () => { S.ui.limit = null; A.smooth(() => { A.render(); window.scrollTo(0, 0); }); });
+
+/* ---------- thème ---------- */
+const themeBtn = document.getElementById('themeBtn');
+const isDark = () => (document.documentElement.dataset.theme || (matchMedia('(prefers-color-scheme: dark)').matches ? 'dark' : 'light')) === 'dark';
+const applyTheme = (t) => { if (t) document.documentElement.dataset.theme = t; themeBtn.textContent = isDark() ? 'Mode clair' : 'Mode sombre'; };
+try { applyTheme(localStorage.getItem('theme')); } catch (e) { applyTheme(null); }
+themeBtn.addEventListener('click', () => { const t = isDark() ? 'light' : 'dark'; A.smooth(() => applyTheme(t)); try { localStorage.setItem('theme', t); } catch (e) {} });
+
+A.start = () => { A.render(); connect(); };
+})();

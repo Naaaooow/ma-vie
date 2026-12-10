@@ -1,0 +1,48 @@
+/* Ma vie — Réglages : compte, installation sur l'iPhone, sauvegarde */
+(() => {
+const A = window.App, S = A.S, esc = A.esc;
+const isIOS = /iPhone|iPad|iPod/.test(navigator.userAgent) || (navigator.platform === 'MacIntel' && navigator.maxTouchPoints > 1);
+const standalone = () => matchMedia('(display-mode: standalone)').matches || navigator.standalone === true;
+
+A.views.reglages = () => {
+  const acc = A.account(), count = A.sum(A.COLS, (c) => S[c].length);
+  let host = ''; try { host = new URL(acc.url).host; } catch (e) {}
+  return `${A.status()}${A.head('', 'Réglages', '')}
+  <div class="row" style="align-items:flex-start">
+    <section class="card"><h2 class="h">Compte</h2><p style="margin:0">Connecté avec <b>${esc(acc.email)}</b>.</p><p class="lbl">Tes données sont privées : la base les réserve à ton compte</p>
+      <button class="btn" type="button" data-act="signout" style="align-self:flex-start">Se déconnecter</button></section>
+    <section class="card"><h2 class="h">Sur ton iPhone</h2>
+      ${standalone() ? '<p style="margin:0">C’est bon : tu utilises déjà l’appli installée</p>' : `<ol class="steps" style="margin:0"><li>Ouvre ce site dans <b>Safari</b>.</li><li>Touche <b>Partager</b> (le carré avec une flèche).</li><li>Choisis <b>Sur l’écran d’accueil</b>, puis <b>Ajouter</b>.</li></ol><p class="lbl">L’icône « Ma vie » s’ouvre ensuite en plein écran, comme une appli.${isIOS ? '' : ' Sur ordinateur, Chrome et Edge proposent aussi « Installer » dans la barre d’adresse.'}</p>`}</section>
+  </div>
+  <section class="card"><div><h2 class="h">Sauvegarde</h2><p class="lbl" style="margin-top:4px">${count} élément${count > 1 ? 's' : ''} enregistrés. Télécharge une copie de temps en temps, ou importe une sauvegarde.</p></div>
+    <div class="bar"><button class="btn" type="button" data-act="export">Télécharger mes données</button><label class="btn" style="cursor:pointer">Importer une sauvegarde<input type="file" accept="application/json,.json" id="importFile" hidden></label></div></section>
+  <section class="card"><div><h2 class="h">Modules affichés</h2><p class="lbl">Ce qui apparaît dans le menu. Masquer un module ne supprime rien</p></div>
+    <div class="list">${A.MODULES.filter((m) => m.id !== 'accueil' && m.id !== 'reglages').map((m) => `<label class="item" style="cursor:pointer"><input type="checkbox" data-act="mod-toggle" data-id="${esc(m.id)}" ${A.hiddenMods().includes(m.id) ? '' : 'checked'}><span class="grow">${esc(m.name)}</span></label>`).join('')}</div></section>
+  <section class="card"><h2 class="h">Base de données</h2><p style="margin:0">Projet Supabase : <b>${esc(host || '—')}</b></p><p class="lbl">Synchronisée entre tous tes appareils connectés à ce compte</p>
+    ${acc.baked ? '' : '<button class="btn ghost sm" type="button" data-act="reset-cfg" style="align-self:flex-start;color:var(--loss)">Changer de base de données</button>'}</section>`;
+};
+
+function exportData() {
+  const out = { app: 'ma-vie', version: 1, exported: new Date().toISOString(), data: {} };
+  A.COLS.forEach((c) => (out.data[c] = S[c].map((r) => ({ ...r }))));
+  const blob = new Blob([JSON.stringify(out, null, 1)], { type: 'application/json' });
+  const a = document.createElement('a'); a.href = URL.createObjectURL(blob); a.download = 'ma-vie-sauvegarde-' + A.TODAY + '.json';
+  document.body.appendChild(a); a.click(); setTimeout(() => { URL.revokeObjectURL(a.href); a.remove(); }, 1000);
+  A.toast('Sauvegarde téléchargée');
+}
+async function importData(file) {
+  let j; try { j = JSON.parse(await file.text()); } catch (e) { return A.toast('Ce fichier n’est pas une sauvegarde valide'); }
+  if (!j || j.app !== 'ma-vie' || !j.data) return A.toast('Ce fichier n’est pas une sauvegarde de Ma vie');
+  const rows = []; A.COLS.forEach((c) => (j.data[c] || []).forEach((r) => { if (r && r.id) rows.push([c, r]); }));
+  A.open('Importer cette sauvegarde ?', `<p style="margin:0">${rows.length} élément${rows.length > 1 ? 's' : ''} du ${esc(A.dayLabel((j.exported || '').slice(0, 10)))}. Les éléments déjà présents avec le même identifiant seront remplacés ; les autres sont gardés.</p>`, () => {
+    (async () => { let n = 0; for (const [c, r] of rows) { await A.put(c, r.id, A.strip(r)); n++; if (n % 25 === 0) A.toast('Import… ' + n + ' / ' + rows.length); } A.toast('Import terminé : ' + n + ' éléments'); })();
+  }, 'Importer');
+}
+document.addEventListener('change', (e) => { if (e.target.id === 'importFile' && e.target.files[0]) { importData(e.target.files[0]); e.target.value = ''; } });
+Object.assign(A.acts, {
+  'mod-toggle': (el, id) => { const cur = A.hiddenMods().filter((x) => x !== id); A.put('settings', 'app', { ...A.strip(A.setting('app')), hidden: el.checked ? cur : cur.concat([id]) }); },
+  signout: () => A.signOut(),
+  export: () => exportData(),
+  'reset-cfg': () => A.open('Changer de base de données ?', '<p style="margin:0">Tu seras déconnecté et l’appli te redemandera l’URL et la clé d’une base Supabase. Tes données restent dans l’ancienne base.</p>', () => { A.resetConfig(); }, 'Changer', true)
+});
+})();

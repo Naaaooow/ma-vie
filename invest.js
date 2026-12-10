@@ -1,0 +1,421 @@
+/* Ma vie — module Investissements : portefeuilles, transactions, positions, prix, dividendes, calendrier */
+(() => {
+const A = window.App, S = A.S, esc = A.esc;
+const TYPES = ['CTO', 'PEA', 'PEA-PME', 'Assurance-vie', 'Crypto', 'Autre'];
+const STAT = { paid: ['Reçu', 'ok'], confirmed: ['Confirmé', 'acc'], estimated: ['Estimé', ''] };
+const EVK = { resultats: 'Résultats', ag: 'Assemblée générale', autre: 'Autre' };
+const tickId = (t) => String(t || '').trim().toUpperCase().replace(/[^A-Z0-9_.~:@+-]/g, '_').replace(/^\.+$/, '_') || '_';
+const inst = (t) => A.get('instruments', tickId(t));
+const cfg = () => A.setting('invest');
+const rate = () => cfg().usdPerEur;
+const disp = () => cfg().display || 'EUR';
+const conv = (x, from, to) => { if (!x || !from || from === to) return x || 0; const r = rate(); if (!r) return x; return from === 'EUR' ? x * r : x / r; };
+const sorted = (trs) => trs.slice().sort((a, b) => (a.date || '').localeCompare(b.date || '') || (a.created || '').localeCompare(b.created || ''));
+const walletCur = (id) => A.get('wallets', id)?.currency || 'EUR';
+const curOf = (ticker, walletId) => inst(ticker)?.currency || walletCur(walletId);
+const kfmt = (v) => Math.abs(v) >= 1000 ? (v / 1000).toFixed(1).replace('.', ',') + 'k' : String(Math.round(v));
+
+/* ---------- calculs ---------- */
+function positions(trs, upTo) {
+  const m = {};
+  for (const t of sorted(trs)) {
+    if (upTo && t.date > upTo) break;
+    const k = tickId(t.ticker), p = m[k] || (m[k] = { ticker: k, qty: 0, cost: 0, realized: 0, lastPrice: null, cur: curOf(t.ticker, t.wallet) });
+    const q = +t.qty || 0, pr = +t.price || 0, f = +t.fees || 0;
+    if (t.side === 'sell') { const avg = p.qty > 0 ? p.cost / p.qty : 0, qq = Math.min(q, p.qty); p.realized += qq * pr - f - qq * avg; p.cost -= qq * avg; p.qty -= qq; if (p.qty < 1e-9) { p.qty = 0; p.cost = 0; } }
+    else { p.cost += q * pr + f; p.qty += q; }
+    p.lastPrice = pr;
+  }
+  return m;
+}
+function priceAt(ticker, d) {
+  const i = inst(ticker); let best = null;
+  for (const [dd, pp] of (i && i.history) || []) { if (dd <= d) best = pp; else break; }
+  if (best == null && i && i.price != null && i.priceDate && i.priceDate <= d) best = i.price;
+  return best;
+}
+const priceNow = (ticker, fallback) => { const i = inst(ticker); return i && i.price != null ? i.price : fallback; };
+function stats(trs, to) {
+  const pos = positions(trs);
+  let value = 0, cost = 0, realized = 0; const lines = [];
+  for (const p of Object.values(pos)) {
+    realized += conv(p.realized, p.cur, to);
+    if (p.qty <= 0) continue;
+    const i = inst(p.ticker), price = priceNow(p.ticker, p.lastPrice), val = p.qty * price;
+    value += conv(val, p.cur, to); cost += conv(p.cost, p.cur, to);
+    lines.push({ ...p, price, val, valTo: conv(val, p.cur, to), name: i?.name || p.ticker, sector: i?.sector || 'Non renseigné', country: i?.country || 'Non renseigné', latent: val - p.cost, pru: p.cost / p.qty, perf: p.cost ? (val - p.cost) / p.cost : 0, realizedCur: p.realized });
+  }
+  return { value, cost, latent: value - cost, realized, lines: lines.sort((a, b) => b.valTo - a.valTo), perf: cost ? (value - cost) / cost : 0 };
+}
+function valueAt(trs, d, to) {
+  const pos = positions(trs, d); let v = 0, c = 0;
+  for (const p of Object.values(pos)) { if (p.qty <= 0) continue; const pr = priceAt(p.ticker, d) ?? p.lastPrice; v += conv(p.qty * pr, p.cur, to); c += conv(p.cost, p.cur, to); }
+  return { v, c };
+}
+function evolution(trs, to) {
+  if (!trs.length) return [];
+  const first = sorted(trs)[0].date, tick = new Set(trs.map((t) => tickId(t.ticker)));
+  const ds = new Set(trs.map((t) => t.date)); ds.add(A.TODAY);
+  S.instruments.forEach((i) => { if (tick.has(i.id)) (i.history || []).forEach(([d]) => { if (d >= first && d <= A.TODAY) ds.add(d); }); });
+  let dates = [...ds].filter((d) => d <= A.TODAY).sort();
+  if (dates.length > 160) { const k = Math.ceil(dates.length / 160); dates = dates.filter((_, i) => i % k === 0 || i === dates.length - 1); }
+  const out = [];
+  dates.forEach((d, i) => { const x = valueAt(trs, d, to); if (i && out.length) { const prev = out[out.length - 1], pd = A.addDays(d, -1); if (pd > prev.d) out.push({ d: pd, v: prev.v, b: prev.b }); } out.push({ d, v: x.v, b: x.c }); });
+  return out;
+}
+const flow = (t, to) => { const c = curOf(t.ticker, t.wallet), g = (+t.qty || 0) * (+t.price || 0); return conv(t.side === 'sell' ? -(g - (+t.fees || 0)) : g + (+t.fees || 0), c, to); };
+const monthEnd = (m) => { const [y, mo] = m.split('-').map(Number); return A.isoDay(new Date(y, mo, 0)); };
+function heatRows(trs, to) {
+  if (!trs.length) return { perf: [], inv: [] };
+  const first = sorted(trs)[0].date.slice(0, 7), curM = A.TODAY.slice(0, 7), perf = [], inv = [];
+  for (let y = +first.slice(0, 4); y <= +curM.slice(0, 4); y++) {
+    const pc = [], ic = []; let comp = 1, any = false, invY = 0;
+    for (let mo = 1; mo <= 12; mo++) {
+      const m = y + '-' + A.pad(mo);
+      if (m < first || m > curM) { pc.push({ t: '', bg: 'var(--soft)' }); ic.push({ t: '', bg: 'var(--soft)' }); continue; }
+      const F = A.sum(trs.filter((t) => (t.date || '').slice(0, 7) === m), (t) => flow(t, to));
+      const end = m === curM ? A.TODAY : monthEnd(m), v0 = valueAt(trs, monthEnd(A.monthAdd(m, -1)), to).v, v1 = valueAt(trs, end, to).v;
+      const den = v0 + F / 2, r = den > 0 ? (v1 - v0 - F) / den : null;
+      if (r != null) { comp *= 1 + r; any = true; }
+      pc.push(r == null ? { t: '', bg: 'var(--soft)' } : { t: (r > 0 ? '+' : r < 0 ? '−' : '') + Math.abs(r * 100).toFixed(1).replace('.', ','), bg: A.tone(r), title: A.monthLong(m) + ' : ' + A.pct(r) });
+      invY += F; ic.push(Math.abs(F) < 0.5 ? { t: '', bg: 'var(--soft)' } : { t: (F < 0 ? '−' : '') + kfmt(Math.abs(F)), bg: F > 0 ? A.tone(Math.min(0.15, F / 20000 + 0.02)) : A.tone(-0.03), title: A.monthLong(m) + ' : ' + A.money(F, true, to) });
+    }
+    const yr = comp - 1;
+    perf.push({ year: y, cells: pc, total: any ? { t: (yr > 0 ? '+' : yr < 0 ? '−' : '') + Math.abs(yr * 100).toFixed(1).replace('.', ','), bg: A.tone(yr) } : { t: '', bg: 'var(--soft)' } });
+    inv.push({ year: y, cells: ic, total: { t: Math.abs(invY) < 0.5 ? '' : kfmt(invY), bg: invY > 0 ? A.tone(0.1) : 'var(--soft)' } });
+  }
+  return { perf: perf.reverse(), inv: inv.reverse() };
+}
+function moves(lines, days) {
+  const d = A.addDays(A.TODAY, -days);
+  return lines.map((l) => { const p0 = priceAt(l.ticker, d); if (!p0) return null; const r = l.price / p0 - 1; return { l, r, amt: l.qty * (l.price - p0) }; }).filter(Boolean).sort((a, b) => Math.abs(b.r) - Math.abs(a.r)).slice(0, 6);
+}
+const divsOf = (walletId) => S.dividends.filter((x) => !walletId || x.wallet === walletId);
+const divSum = (list, to, f) => A.sum(list.filter(f), (x) => conv(x.amount || 0, x.currency || curOf(x.ticker, x.wallet), to));
+const last365 = (x) => x.status === 'paid' && x.date <= A.TODAY && x.date > A.addDays(A.TODAY, -365);
+A.investCurve = () => { const to = disp(), out = []; if (!S.trades.length) return out;
+  for (let k = -11; k <= 0; k++) { const m = A.monthAdd(A.TODAY.slice(0, 7), k), end = k === 0 ? A.TODAY : A.addDays(A.monthAdd(m, 1) + '-01', -1); out.push({ m, v: valueAt(S.trades, end, to).v }); }
+  return out; };
+A.investSummary = () => { const s = stats(S.trades, disp()); return { ...s, cur: disp(), wallets: S.wallets.length }; };
+
+/* ---------- morceaux d'écran ---------- */
+function banners(trs) {
+  const held = stats(trs, disp()).lines;
+  let out = '';
+  if (held.length) {
+    const last = held.map((l) => inst(l.ticker)?.priceDate || '').sort().pop();
+    const age = last ? Math.round((new Date(A.TODAY) - new Date(last)) / 864e5) : null;
+    if (age == null || age > 7) out += `<p class="banner">${age == null ? 'Les prix n’ont pas encore été mis à jour' : 'Prix mis à jour il y a ' + age + ' jours'} : pense à les actualiser une fois par semaine. <button class="btn sm" type="button" data-act="inv-prices" style="margin-left:8px">Mettre à jour les prix</button></p>`;
+  }
+  const curs = new Set(S.wallets.map((w) => w.currency).concat(S.instruments.map((i) => i.currency)).filter(Boolean));
+  if (curs.size > 1 && !rate()) out += '<p class="banner">Tu as des montants en $ et en € : indique le taux de change dans « Mettre à jour les prix » pour les additionner correctement.</p>';
+  return out;
+}
+const tabs = (on) => `<nav class="tabs" aria-label="Onglets">${[['investissements', 'Vue d’ensemble'], ['inv-transactions', 'Transactions'], ['inv-dividendes', 'Dividendes'], ['inv-calendrier', 'Calendrier']].map(([h, l]) => `<a href="#${h}" class="${h === on ? 'on' : ''}"${h === on ? ' aria-current="page"' : ''}>${l}</a>`).join('')}</nav>`;
+function kpis(st, divs, to) {
+  const rec = divSum(divs, to, last365);
+  return `<div class="kpis">
+    ${A.kpi('Investi', A.money(st.cost, false, to), 'Ce que tu as payé pour ce que tu possèdes')}
+    ${A.kpi('Dividendes reçus', A.money(rec, false, to), 'Sur 12 mois · rendement ' + A.pct(st.value ? rec / st.value : 0, false))}
+  </div>`;
+}
+function evoCard(trs, to, title) {
+  const all = evolution(trs, to), per = A.ui('per', '1A'), mode = A.ui('evo', 'v');
+  const cut = { '1M': A.addDays(A.TODAY, -31), '6M': A.addDays(A.TODAY, -183), '1A': A.addDays(A.TODAY, -365), Tout: '0000' }[per] || '0000';
+  let pts = all.filter((p) => p.d >= cut); const before = all.filter((p) => p.d < cut).pop(); if (before) pts.unshift({ ...before, d: cut });
+  if (mode === 'p') pts = pts.map((p) => ({ d: p.d, v: p.b ? (p.v - p.b) / p.b * 100 : 0 }));
+  return `<section class="card"><div class="head" style="align-items:center"><div><h2 class="h">${title}</h2><p class="lbl" style="margin-top:4px">${mode === 'p' ? 'Plus-value latente en % de l’investi' : 'Valeur et montant investi, en ' + (to === 'USD' ? '$' : '€')}</p></div>
+    <div class="bar">${A.seg('evo', [['v', 'Valeur'], ['p', '%']], mode)}${A.seg('per', [['1M', '1M'], ['6M', '6M'], ['1A', '1A'], ['Tout', 'Tout']], per)}</div></div>
+    ${A.line(pts, { aria: 'Évolution', fmt: mode === 'p' ? (v) => v.toFixed(1).replace('.', ',') + ' %' : (v) => kfmt(v) + (to === 'USD' ? ' $' : ' €'), empty: 'La courbe apparaît après ta première transaction.' })}
+    ${mode === 'v' && pts.length > 1 ? '<div class="legend2"><span><i style="background:var(--gain)"></i>Valeur</span><span><i style="background:var(--muted2)"></i>Investi</span></div>' : ''}</section>`;
+}
+function heatCards(trs, to) {
+  const h = heatRows(trs, to);
+  if (!h.perf.length) return '';
+  return `<div class="row"><section class="card" style="flex:1 1 460px"><div><h2 class="h">Performance mensuelle</h2><p class="lbl" style="margin-top:4px">Rendement de chaque mois en %, hors versements</p></div>${A.heat(h.perf)}</section>
+  <section class="card" style="flex:1 1 460px"><div><h2 class="h">Investissements mensuels</h2><p class="lbl" style="margin-top:4px">Montant net investi chaque mois, en ${to === 'USD' ? '$' : '€'}</p></div>${A.heat(h.inv)}</section></div>`;
+}
+function posVisual(lines, to) {
+  const tot = A.sum(lines, (l) => l.valTo) || 1;
+  if (A.ui('pos', 'ring') === 'map') return A.treemap(lines.map((l) => ({ name: l.ticker, v: l.valTo, sub: A.pct(l.valTo / tot, false) + ' · ' + A.pct(l.perf), bg: A.tone(l.perf) }))) + '<p class="lbl">Taille = poids · couleur = performance (vert : gain, orange : perte)</p>';
+  return A.donut(lines.map((l) => ({ name: l.ticker, v: l.valTo })), String(lines.length), lines.length > 1 ? 'positions' : 'position');
+}
+function moveCard(lines, cur) {
+  const k = A.ui('mv', 'w'), list = moves(lines, { w: 7, m: 31, q: 92 }[k]);
+  return `<section class="card" style="flex:2 1 320px"><div class="head" style="align-items:center"><div><h2 class="h">Mouvements</h2><p class="lbl" style="margin-top:4px">Plus fortes variations des prix</p></div>${A.seg('mv', [['w', 'Semaine'], ['m', 'Mois'], ['q', '3 mois']], k)}</div>
+  ${list.length ? `<div class="list">${list.map((x) => `<div class="item"><span class="av">${esc(x.l.ticker[0] || '?')}</span><div class="grow"><div style="font-weight:600">${esc(x.l.name)}</div><div class="lbl">${esc(x.l.ticker)}</div></div><div style="text-align:right"><div class="${A.cls(x.r)}" style="font-weight:600">${A.pct(x.r)}</div><div class="lbl">${A.money(x.amt, true, x.l.cur)}</div></div></div>`).join('')}</div>` : '<p class="lbl">Les variations apparaissent quand tu as mis à jour les prix au moins deux fois sur la période</p>'}</section>`;
+}
+const heroVal = (st, to, label) => ({ label, value: A.money(st.value, false, to), chip: st.cost || st.value ? `${A.money(st.latent, true, to)} · ${A.pct(st.cost ? st.latent / st.cost : 0)} depuis l’achat` : '', ccls: A.cls(st.latent) });
+const walletSw = (active) => [['#investissements', 'Tous les portefeuilles', !active], ...S.wallets.map((w) => ['#pf-' + w.id, esc(w.name), w.id === active]), '-', ['wal-new', '+ Nouveau portefeuille']];
+const btnTr = (wid) => `<button class="btn pri" type="button" data-act="tr-new"${wid ? ` data-id="${esc(wid)}"` : ''}>+ Transaction</button>`;
+const btnImp = (wid) => `<button class="btn" type="button" data-act="imp-open"${wid ? ` data-id="${esc(wid)}"` : ''}>Importer</button>`;
+const perfCard = (lines) => `<section class="card" style="flex:3 1 440px"><div><h2 class="h">Performance des positions</h2><p class="lbl" style="margin-top:4px">Plus-value latente par ligne depuis l’achat</p></div>
+  ${lines.length ? A.hbars(lines.slice().sort((a, b) => b.perf - a.perf).map((l) => ({ name: l.ticker, v: l.perf, amt: A.money(l.latent, true, l.cur) })), (v) => A.pct(v)) : '<p class="lbl">Aucune position</p>'}</section>`;
+
+/* ---------- vue d'ensemble ---------- */
+const topBtns = (wid) => `<button class="btn" type="button" data-act="imp-open"${wid ? ` data-id="${esc(wid)}"` : ''}>Importer</button><button class="btn" type="button" data-act="inv-prices">Mettre à jour les prix</button><button class="btn" type="button" data-act="div-new"${wid ? ` data-id="${esc(wid)}"` : ''}>+ Dividende</button><button class="btn pri" type="button" data-act="tr-new"${wid ? ` data-id="${esc(wid)}"` : ''}>+ Transaction</button>`;
+function overview() {
+  const to = disp();
+  if (!S.wallets.length) return `${A.status()}${A.hero({ title: 'Investissements' })}${tabs('investissements')}<div class="empty"><h2 class="h">Crée ton premier portefeuille</h2><p style="margin:0;max-width:480px">Un portefeuille par compte : CTO, PEA, assurance-vie… Ensuite, ajoute tes achats et ventes : les positions, plus-values et graphiques se calculent tout seuls.</p><button class="btn pri" type="button" data-act="wal-new">+ Nouveau portefeuille</button></div>`;
+  const st = stats(S.trades, to), lines = st.lines;
+  const head = A.hero({ title: 'Investissements', sw: walletSw(null), sub: S.wallets.length + ' portefeuille' + (S.wallets.length > 1 ? 's' : '') + ' · affiché en ' + (to === 'USD' ? 'dollars' : 'euros'), ...heroVal(st, to, 'Capital total'),
+    acts: [btnTr(), btnImp()],
+    more: [['inv-prices', 'Mettre à jour les prix'], ['div-new', '+ Dividende'], '-', ['inv-cur', to === 'USD' ? 'Afficher en euros' : 'Afficher en dollars', to === 'USD' ? 'EUR' : 'USD'], ['wal-new', '+ Nouveau portefeuille']] });
+  const by = (f) => { const m = {}; lines.forEach((l) => (m[f(l)] = (m[f(l)] || 0) + l.valTo)); return Object.entries(m).sort((a, b) => b[1] - a[1]).map(([name, v]) => ({ name, v })); };
+  const split = A.ui('split', 'p');
+  const splitRows = split === 'p' ? S.wallets.map((w) => ({ name: w.name, v: stats(S.trades.filter((t) => t.wallet === w.id), to).value })).filter((x) => x.v > 0) : by(split === 's' ? (l) => l.sector : (l) => l.country);
+  const wrows = S.wallets.slice().sort((a, b) => (a.created || '').localeCompare(b.created || '')).map((w) => {
+    const trs = S.trades.filter((t) => t.wallet === w.id), s = stats(trs, w.currency), d = divSum(divsOf(w.id), w.currency, last365);
+    return `<tr><td><div style="display:flex;gap:12px;align-items:center"><span class="av">${esc((w.name || '?')[0])}</span><div><a href="#pf-${esc(w.id)}" style="font-weight:600;color:var(--ink)">${esc(w.name)}</a><div class="lbl" style="font-size:12px">${esc(w.type || '')} · ${s.lines.length} position${s.lines.length > 1 ? 's' : ''} · ${esc(w.currency)}</div></div></div></td>
+    <td class="n" style="font-weight:600">${A.money(s.value, false, w.currency)}</td><td class="n">${A.money(s.cost, false, w.currency)}</td><td class="n"><span class="${A.cls(s.perf)}">${A.pct(s.perf)}</span></td><td class="n ${A.cls(s.latent)}">${A.money(s.latent, true, w.currency)}</td><td class="n">${d ? A.money(d, false, w.currency) : '—'}</td><td class="n"><a class="btn sm" href="#pf-${esc(w.id)}">Ouvrir</a></td></tr>`;
+  }).join('');
+  return `${A.status()}${head}${tabs('investissements')}${banners(S.trades)}
+  ${kpis(st, divsOf(), to)}
+  ${evoCard(S.trades, to, 'Évolution globale')}
+  ${heatCards(S.trades, to)}
+  <div class="row">
+    <section class="card"><div class="head" style="align-items:center"><h2 class="h">Répartition</h2>${A.seg('split', [['p', 'Portefeuilles'], ['s', 'Secteurs'], ['g', 'Géographie']], split)}</div>${A.donut(splitRows, String(splitRows.length), { p: 'portefeuilles', s: 'secteurs', g: 'pays' }[split])}</section>
+    <section class="card"><div class="head" style="align-items:center"><h2 class="h">Positions</h2>${A.seg('pos', [['ring', 'Anneau'], ['map', 'Carte']], A.ui('pos', 'ring'))}</div>${lines.length ? posVisual(lines, to) : '<p class="lbl">Ajoute une transaction pour voir tes positions</p>'}</section>
+  </div>
+  <div class="row">${perfCard(lines)}${moveCard(lines)}</div>
+  <section class="card"><div class="head"><h2 class="h">Mes portefeuilles <span class="lbl" style="font-size:14px">${S.wallets.length}</span></h2><button class="btn sm" type="button" data-act="wal-new">+ Nouveau portefeuille</button></div>
+    <div class="scroll"><table class="stack"><thead><tr><th>Portefeuille</th><th class="n">Valeur</th><th class="n">Investi</th><th class="n">Perf.</th><th class="n">Latente</th><th class="n">Dividendes 12 mois</th><th></th></tr></thead><tbody>${wrows}</tbody></table></div></section>
+  <section class="card"><h2 class="h">Fondamentaux</h2><p class="lbl">PER, marges, ROE, endettement… arriveront quand le connecteur Alpha Vantage sera branché sur l’appli.</p></section>`;
+}
+
+/* ---------- page d'un portefeuille ---------- */
+function walletPage(id) {
+  const w = A.get('wallets', id);
+  if (!w) return `${A.status()}<div class="empty"><h2 class="h">Ce portefeuille n’existe plus</h2><a class="btn" href="#investissements">Revenir aux investissements</a></div>`;
+  A.pageTitle = w.name;
+  const to = w.currency, trs = S.trades.filter((t) => t.wallet === id), st = stats(trs, to), lines = st.lines;
+  const prow = lines.map((l) => { const h = (inst(l.ticker)?.history || []).slice(-8).map((x) => x[1]); return `<tr><td><div style="display:flex;gap:12px;align-items:center"><span class="av">${esc(l.ticker[0] || '?')}</span><div><div style="font-weight:600">${esc(l.name)}</div><div class="lbl" style="font-size:12px">${esc(l.ticker)}</div></div></div></td>
+    <td class="n">${esc(A.dec(+l.qty.toFixed(6)))}</td><td class="n">${A.price(l.pru, l.cur)}</td><td class="n">${A.price(l.price, l.cur)}</td><td>${A.spark(h, 100, 28, l.perf >= 0 ? 'var(--gain)' : 'var(--loss)')}</td><td class="n" style="font-weight:600">${A.money(l.val, false, l.cur)}</td>
+    <td class="n ${A.cls(l.latent)}" style="font-weight:600">${A.money(l.latent, true, l.cur)}<div style="font-size:12px;font-weight:500">${A.pct(l.perf)}</div></td>
+    <td class="n"><button class="btn ghost sm" type="button" data-act="inst-edit" data-id="${esc(l.ticker)}">Modifier</button></td></tr>`; }).join('');
+  return `${A.status()}
+  ${A.hero({ back: ['investissements', 'Investissements'], title: esc(w.name), sw: walletSw(id), sub: `${esc(w.type || '')} · ${esc(to)} · ${lines.length} position${lines.length > 1 ? 's' : ''}`, ...heroVal(st, to, 'Valeur du portefeuille'),
+    acts: [btnTr(id), btnImp(id)],
+    more: [['inv-prices', 'Mettre à jour les prix'], ['div-new', '+ Dividende', id], '-', ['goto', 'Gérer le portefeuille', 'gererpf'], ['wal-new', '+ Nouveau portefeuille']] })}
+  ${walletTabs(id, 'pos', trs.length)}
+  ${banners(trs)}${kpis(st, divsOf(id), to)}
+  ${evoCard(trs, to, 'Évolution du portefeuille')}
+  <section class="card"><div class="head"><h2 class="h">Positions</h2><button class="btn sm" type="button" data-act="tr-new" data-id="${esc(id)}">+ Ajouter</button></div>
+    ${lines.length ? `<div class="scroll"><table class="stack"><thead><tr><th>Société</th><th class="n">Quantité</th><th class="n">PRU</th><th class="n">Prix actuel</th><th>8 derniers prix</th><th class="n">Valeur</th><th class="n">Plus-value</th><th></th></tr></thead><tbody>${prow}</tbody></table></div>` : '<p class="lbl">Aucune position : ajoute un achat avec « + Transaction »</p>'}</section>
+  <div class="row"><section class="card" style="flex:3 1 420px"><div class="head" style="align-items:center"><h2 class="h">Allocation</h2>${A.seg('pos', [['ring', 'Anneau'], ['map', 'Carte']], A.ui('pos', 'ring'))}</div>${lines.length ? posVisual(lines, to) : '<p class="lbl">—</p>'}</section>${moveCard(lines)}</div>
+  ${perfCard(lines)}
+  ${heatCards(trs, to)}
+  ${divTable(divsOf(id), 'Dividendes de ce portefeuille')}
+  <section class="card" id="gererpf" tabindex="-1"><div><h2 class="h">Gérer ce portefeuille</h2><p class="lbl" style="margin-top:4px">${trs.length} transaction${trs.length > 1 ? 's' : ''} · ${divsOf(id).length} dividende${divsOf(id).length > 1 ? 's' : ''}</p></div>
+    <div class="bar"><button class="btn" type="button" data-act="wal-edit" data-id="${esc(id)}">Renommer ou changer le type</button><button class="btn ghost" type="button" data-act="wal-del" data-id="${esc(id)}" style="color:var(--loss)">Supprimer</button></div></section>`;
+}
+
+/* ---------- dividendes ---------- */
+function divTable(list, title) {
+  const up = list.filter((x) => x.date >= A.TODAY).sort((a, b) => a.date.localeCompare(b.date));
+  const past = list.filter((x) => x.date < A.TODAY).sort((a, b) => b.date.localeCompare(a.date)).slice(0, S.ui.limit || 30);
+  const row = (x) => { const st = STAT[x.status] || STAT.estimated, i = inst(x.ticker); return `<tr><td><div style="font-weight:600">${esc(i?.name || x.ticker)}</div><div class="lbl" style="font-size:12px">${esc(x.ticker)}</div></td><td>${esc(A.get('wallets', x.wallet)?.name || '—')}</td><td><span class="pill ${st[1]}">${st[0]}</span></td><td>${esc(A.dayLabel(x.date))}</td><td class="n" style="font-weight:600">${A.money(x.amount, false, x.currency || curOf(x.ticker, x.wallet))}</td>
+    <td class="n">${x.status !== 'paid' ? `<button class="btn ghost sm" type="button" data-act="div-paid" data-id="${esc(x.id)}">Marquer reçu</button>` : ''}<button class="btn ghost sm" type="button" data-act="div-edit" data-id="${esc(x.id)}">Modifier</button><button class="btn ghost sm" type="button" data-act="div-del" data-id="${esc(x.id)}">Supprimer</button></td></tr>`; };
+  return `<section class="card"><div class="head"><h2 class="h">${title}</h2><button class="btn sm" type="button" data-act="div-new">+ Dividende</button></div>
+  ${list.length ? `<div class="scroll"><table class="stack"><thead><tr><th>Société</th><th>Portefeuille</th><th>Statut</th><th>Date</th><th class="n">Montant</th><th></th></tr></thead><tbody>${up.length ? `<tr><td colspan="6" class="lbl" style="font-weight:600">À venir</td></tr>${up.map(row).join('')}` : ''}${past.length ? `<tr><td colspan="6" class="lbl" style="font-weight:600">Passés</td></tr>${past.map(row).join('')}` : ''}</tbody></table></div>` : '<p class="lbl">Aucun dividende noté. Ajoute ceux que tu as reçus et ceux qui sont annoncés.</p>'}</section>`;
+}
+function dividendsPage() {
+  const to = disp(), list = divsOf(), st = stats(S.trades, to);
+  const rec = divSum(list, to, last365), thisY = divSum(list, to, (x) => x.status === 'paid' && x.date.slice(0, 4) === A.TODAY.slice(0, 4) && x.date <= A.TODAY);
+  const conf = divSum(list, to, (x) => x.status === 'confirmed' && x.date >= A.TODAY), est = divSum(list, to, (x) => x.status === 'estimated' && x.date >= A.TODAY);
+  const curM = A.TODAY.slice(0, 7), cols = [];
+  for (let k = -12; k <= 12; k++) {
+    const m = A.monthAdd(curM, k), inM = list.filter((x) => (x.date || '').slice(0, 7) === m);
+    const p = divSum(inM, to, (x) => x.status === 'paid'), c = divSum(inM, to, (x) => x.status === 'confirmed'), e = divSum(inM, to, (x) => x.status === 'estimated');
+    cols.push({ m, p, c, e, t: p + c + e });
+  }
+  const max = Math.max(1, ...cols.map((c) => c.t));
+  const chart = `<div class="chart" role="img" aria-label="Dividendes par mois, 12 mois passés et 12 à venir" style="padding-top:18px">${cols.map((c, i) => `<div class="col${c.m === curM ? ' today' : ''}" title="${esc(A.monthLong(c.m))} : ${esc(A.money(c.t, false, to))}"><em>${c.t ? esc(c.t < 100 ? c.t.toFixed(2).replace('.', ',') : kfmt(c.t)) : ''}</em><div class="up" style="flex-grow:1;flex-direction:column;justify-content:flex-end;align-items:center">${[['e', 'var(--accent-dim)'], ['c', 'var(--accent)'], ['p', 'var(--gain)']].map(([k, col]) => c[k] ? `<i style="height:${(c[k] / max * 100).toFixed(1)}%;background:${col};border-radius:3px;margin-top:1px"></i>` : '').join('')}</div><small>${i % 3 === 0 ? esc(A.monthShort(c.m)) : ''}</small></div>`).join('')}</div>`;
+  return `${A.status()}${A.hero({ title: 'Investissements', acts: ['<button class="btn pri" type="button" data-act="div-new">+ Dividende</button>', btnImp()], more: [['tr-new', '+ Transaction'], ['inv-prices', 'Mettre à jour les prix']] })}${tabs('inv-dividendes')}
+  <div class="kpis">
+    ${A.kpi('Reçus sur 12 mois', A.money(rec, false, to), 'Cette année : ' + A.money(thisY, false, to))}
+    ${A.kpi('À venir', A.money(conf + est, false, to), `<span class="meter" style="display:flex;margin:4px 0 6px"><i style="width:${conf + est ? (conf / (conf + est) * 100).toFixed(0) : 0}%"></i><i style="width:${conf + est ? (est / (conf + est) * 100).toFixed(0) : 0}%;background:var(--accent-dim)"></i></span>Confirmé ${A.money(conf, false, to)} · estimé ${A.money(est, false, to)}`)}
+    ${A.kpi('Rendement', A.pct(st.value ? rec / st.value : 0, false), 'Reçu sur 12 mois / valeur actuelle', 'pos')}
+    ${A.kpi('Par mois', A.money(rec / 12, false, to), 'En moyenne sur 12 mois')}
+  </div>
+  <section class="card"><div class="head"><div><h2 class="h">Calendrier des dividendes</h2><p class="lbl" style="margin-top:4px">12 mois passés et 12 à venir, en ${to === 'USD' ? '$' : '€'}</p></div><div class="legend2"><span><i style="background:var(--gain)"></i>Reçu</span><span><i style="background:var(--accent)"></i>Confirmé</span><span><i style="background:var(--accent-dim)"></i>Estimé</span></div></div>${chart}</section>
+  ${divTable(list, 'Versements')}`;
+}
+
+/* ---------- calendrier ---------- */
+function calendarPage() {
+  const cm = A.ui('calM', A.TODAY.slice(0, 7)), f = A.ui('calF', 'all');
+  const items = S.events.map((e) => ({ date: e.date, kind: 'res', ticker: e.ticker, title: EVK[e.kind] || 'Événement', note: e.title, id: e.id, src: 'ev' }))
+    .concat(S.dividends.map((d) => ({ date: d.date, kind: 'div', ticker: d.ticker, title: 'Dividende' + (d.status === 'estimated' ? ' estimé' : d.status === 'paid' ? ' reçu' : ''), amt: A.money(d.amount, false, d.currency || curOf(d.ticker, d.wallet)), id: d.id, src: 'div' })))
+    .filter((x) => x.date).sort((a, b) => a.date.localeCompare(b.date));
+  const days = new Set(items.map((x) => x.date));
+  const [y, mo] = cm.split('-').map(Number), first = new Date(y, mo - 1, 1), off = (first.getDay() + 6) % 7, n = new Date(y, mo, 0).getDate();
+  const cells = []; for (let i = 0; i < off; i++) cells.push('<div class="o"></div>');
+  for (let d = 1; d <= n; d++) { const iso = cm + '-' + A.pad(d); cells.push(`<div class="${iso === A.TODAY ? 't' : ''}"${days.has(iso) ? ` title="${esc(items.filter((x) => x.date === iso).map((x) => x.title + ' ' + (x.ticker || '')).join(', '))}"` : ''}>${d}${days.has(iso) ? '<i></i>' : ''}</div>`); }
+  const shown = items.filter((x) => (f === 'all' || x.kind === f) && x.date >= A.addDays(A.TODAY, -90));
+  let sepDone = false; const list = [];
+  for (const x of shown) {
+    if (!sepDone && x.date >= A.TODAY) { list.push(`<div class="sep">Aujourd’hui · ${esc(A.dayLong(A.TODAY))}</div>`); sepDone = true; }
+    const i = inst(x.ticker || '');
+    list.push(`<div class="item" style="${x.date < A.TODAY ? 'opacity:.6' : ''}"><span class="av">${esc((x.ticker || '•')[0])}</span><div class="grow"><div class="lbl" style="font-weight:600">${esc(A.dayLabel(x.date))}</div><div style="font-weight:600">${esc(i?.name || x.ticker || x.note || '—')} <span class="pill ${x.kind === 'div' ? 'acc' : 'ok'}">${esc(x.title)}</span></div>${x.note && (i?.name || x.ticker) ? `<div class="lbl">${esc(x.note)}</div>` : ''}</div>${x.amt ? `<b>${x.amt}</b>` : ''}${x.src === 'ev' ? `<button class="btn ghost sm" type="button" data-act="ev-del" data-id="${esc(x.id)}">Supprimer</button>` : ''}</div>`);
+  }
+  if (!sepDone) list.push(`<div class="sep">Aujourd’hui · ${esc(A.dayLong(A.TODAY))}</div>`);
+  return `${A.status()}${A.hero({ title: 'Investissements', acts: ['<button class="btn pri" type="button" data-act="ev-new">+ Événement</button>', '<button class="btn" type="button" data-act="div-new">+ Dividende</button>'] })}${tabs('inv-calendrier')}
+  <div class="row" style="align-items:flex-start"><section class="card" style="flex:1 1 300px"><div class="head" style="align-items:center"><button class="btn sm" type="button" data-act="cal-m" data-d="-1" aria-label="Mois précédent">‹</button><h2 class="h">${esc(A.monthLong(cm))}</h2><button class="btn sm" type="button" data-act="cal-m" data-d="1" aria-label="Mois suivant">›</button></div>
+    <div class="cal">${['L', 'M', 'M', 'J', 'V', 'S', 'D'].map((d) => `<span>${d}</span>`).join('')}${cells.join('')}</div><p class="lbl">Point = résultat, événement ou dividende ce jour-là</p></section>
+  <section class="card" style="flex:2 1 460px"><div class="head" style="align-items:center"><div><h2 class="h">Agenda financier</h2><p class="lbl" style="margin-top:4px">Résultats, événements et dividendes de tes positions</p></div>${A.seg('calF', [['all', 'Tout'], ['res', 'Résultats'], ['div', 'Dividendes']], f)}</div>
+    <div class="list">${list.join('')}</div>${shown.length ? '' : '<p class="lbl">Rien de prévu. Ajoute les dates de résultats de tes sociétés avec « + Événement ».</p>'}</section></div>`;
+}
+
+const walletTabs = (id, on, n) => `<nav class="tabs" aria-label="Onglets du portefeuille"><a href="#pf-${esc(id)}" class="${on === 'pos' ? 'on' : ''}"${on === 'pos' ? ' aria-current="page"' : ''}>Positions</a><a href="#tx-${esc(id)}" class="${on === 'tx' ? 'on' : ''}"${on === 'tx' ? ' aria-current="page"' : ''}>Transactions${n != null ? `<span class="lbl" style="margin-left:6px">${n}</span>` : ''}</a></nav>`;
+function txPage(rt) {
+  const w = rt.id ? A.get('wallets', rt.id) : null, wid = w ? w.id : '';
+  if (w) A.pageTitle = 'Transactions · ' + w.name;
+  const all = S.trades.filter((t) => !wid || t.wallet === wid), tk = S.ui.txt && all.some((t) => tickId(t.ticker) === S.ui.txt) ? S.ui.txt : '';
+  const list = all.filter((t) => !tk || tickId(t.ticker) === tk).sort((a, b) => (b.date || '').localeCompare(a.date || '') || (b.created || '').localeCompare(a.created || ''));
+  const lim = S.ui.txl || 100, multi = !wid && S.wallets.length > 1;
+  const head = w ? A.hero({ back: ['pf-' + w.id, esc(w.name)], title: 'Transactions', sw: [['#inv-transactions', 'Tous les portefeuilles', false], ...S.wallets.map((x) => ['#tx-' + x.id, esc(x.name), x.id === wid])], sub: esc(w.name) + ' · ' + all.length + ' ligne' + (all.length > 1 ? 's' : ''), acts: [btnTr(wid), btnImp(wid)] })
+    : A.hero({ title: 'Investissements', sw: walletSw(null), acts: [btnTr(), btnImp()] });
+  const tks = [...new Set(all.map((t) => tickId(t.ticker)))].sort();
+  const filters = `<div class="bar" style="justify-content:center">${S.wallets.length > 1 ? `<select data-act="tx-wallet" aria-label="Portefeuille" style="width:auto">${A.options([['', 'Tous les portefeuilles']].concat(S.wallets.map((x) => [x.id, x.name])), wid)}</select>` : ''}<select data-act="tx-tick" aria-label="Symbole" style="width:auto">${A.options([['', 'Tous les symboles']].concat(tks.map((k) => [k, k])), tk)}</select></div>`;
+  const rows = list.slice(0, lim).map((t) => { const c = curOf(t.ticker, t.wallet), wn = A.get('wallets', t.wallet)?.name || '—';
+    return `<tr><td style="font-weight:600">${esc(t.ticker)}${t.note ? `<div class="lbl" style="font-size:12px;font-weight:400">${esc(t.note)}</div>` : ''}</td><td><span class="${t.side === 'sell' ? 'neg' : 'pos'}" style="font-weight:600">${t.side === 'sell' ? 'Vente' : 'Achat'}</span></td>
+    <td class="n">${esc(A.dec(t.qty))}</td><td class="n">${A.price(t.price, c)}</td><td class="n">${A.money((+t.qty || 0) * (+t.price || 0), false, c)}</td><td class="n">${t.fees ? A.money(t.fees, false, c) : '—'}</td><td>${esc(A.dayLabel(t.date))}</td>${multi ? `<td>${esc(wn)}</td>` : ''}
+    <td class="n" style="white-space:nowrap"><button class="btn ghost sm" type="button" data-act="tr-edit" data-id="${esc(t.id)}">Modifier</button><button class="btn ghost sm" type="button" data-act="tr-del" data-id="${esc(t.id)}" style="color:var(--loss)">Supprimer</button></td></tr>`; }).join('');
+  const table = list.length ? `<div class="scroll"><table class="stack"><thead><tr><th>Symbole</th><th>Type</th><th class="n">Quantité</th><th class="n">Prix unitaire</th><th class="n">Montant</th><th class="n">Frais</th><th>Date</th>${multi ? '<th>Portefeuille</th>' : ''}<th></th></tr></thead><tbody>${rows}</tbody></table></div>${list.length > lim ? '<button class="btn" type="button" data-act="tx-more" style="align-self:center">Voir plus</button>' : ''}` : '<p class="lbl">Aucune transaction' + (tk ? ' pour ce symbole' : '') + '</p>';
+  return `${A.status()}${head}${w ? walletTabs(wid, 'tx', all.length) : tabs('inv-transactions')}${filters}
+  <section class="card"><div class="head"><h2 class="h">Transactions</h2><span class="lbl">${list.length} ligne${list.length > 1 ? 's' : ''}</span></div>${table}</section>`;
+}
+A.views.investissements = (rt) => rt.sub === 'imp' && A.importPage ? A.importPage() : rt.sub === 'pf' ? walletPage(rt.id) : rt.sub === 'tx' ? txPage(rt) : rt.sub === 'div' ? dividendsPage() : rt.sub === 'cal' ? calendarPage() : overview();
+
+/* ---------- formulaires ---------- */
+const tickers = () => [...new Set(S.instruments.map((i) => i.ticker || i.id).concat(S.trades.map((t) => tickId(t.ticker))))].sort();
+const walletOpts = (sel) => A.options(S.wallets.map((w) => [w.id, w.name]), sel);
+const sectors = () => [...new Set(S.instruments.map((i) => i.sector).filter(Boolean).concat(['Technologie', 'Santé', 'Énergie', 'Finance', 'Industrie', 'Consommation', 'Indice (ETF)', 'Immobilier', 'Matières premières']))];
+const countries = () => [...new Set(S.instruments.map((i) => i.country).filter(Boolean).concat(['États-Unis', 'France', 'Europe', 'Monde', 'Taïwan', 'Espagne', 'Allemagne', 'Royaume-Uni', 'Japon', 'Chine']))];
+function needWallet() { if (!S.wallets.length) { A.toast('Crée d’abord un portefeuille'); formWallet(); return true; } return false; }
+A.changes.tick = (el, f) => {
+  const i = inst(el.value); if (!i) return;
+  for (const k of ['name', 'sector', 'country']) { const x = f.querySelector(`[name=${k}]`); if (x && !x.value) x.value = i[k] || ''; }
+  const c = f.querySelector('[name=currency]'); if (c && i.currency) c.value = i.currency;
+};
+function formTrade(t, walletId) {
+  if (needWallet()) return;
+  const v = t || { side: 'buy', date: A.TODAY, wallet: walletId || S.wallets[0].id };
+  const i = t ? inst(t.ticker) : null;
+  A.open(t ? 'Modifier la transaction' : 'Nouvelle transaction', `
+  ${A.radios('side', [['buy', 'Achat'], ['sell', 'Vente']], v.side)}
+  <div class="two">${A.field('Portefeuille', `<select name="wallet">${walletOpts(v.wallet)}</select>`)}${A.field('Date', `<input type="date" name="date" value="${esc(v.date)}">`)}</div>
+  <div class="two">${A.field('Symbole (ticker)', `<input name="ticker" list="tkList" value="${esc(v.ticker || '')}" placeholder="Ex. NVDA, TTE.PA" maxlength="20" autocapitalize="characters" data-oninput="tick" required><datalist id="tkList">${tickers().map((x) => `<option value="${esc(x)}">`).join('')}</datalist>`)}${A.field('Nom de la société', `<input name="name" value="${esc(i?.name || '')}" placeholder="Ex. NVIDIA" maxlength="80">`)}</div>
+  <div class="two">${A.field('Quantité', `<input name="qty" inputmode="decimal" value="${esc(A.dec(v.qty))}" placeholder="Ex. 5">`)}${A.field('Prix unitaire', `<input name="price" inputmode="decimal" value="${esc(A.dec(v.price))}" placeholder="Ex. 139,29">`)}</div>
+  <div class="two">${A.field('Frais', `<input name="fees" inputmode="decimal" value="${esc(A.dec(v.fees))}" placeholder="0">`)}${A.field('Devise du titre', `<select name="currency">${A.options([['EUR', '€ Euro'], ['USD', '$ Dollar']], i?.currency || walletCur(v.wallet))}</select>`)}</div>
+  ${A.field('Note', `<input name="note" value="${esc(v.note || '')}" maxlength="80" placeholder="Facultatif, ex. frais de transfert">`)}
+  <div class="two">${A.field('Secteur', `<input name="sector" list="secList" value="${esc(i?.sector || '')}" placeholder="Facultatif" maxlength="40"><datalist id="secList">${sectors().map((x) => `<option value="${esc(x)}">`).join('')}</datalist>`)}${A.field('Pays', `<input name="country" list="cnList" value="${esc(i?.country || '')}" placeholder="Facultatif" maxlength="40"><datalist id="cnList">${countries().map((x) => `<option value="${esc(x)}">`).join('')}</datalist>`)}</div>`, (f) => {
+    const ticker = tickId(f.ticker); if (!f.ticker.trim()) return 'Indique le symbole du titre, par exemple NVDA.';
+    const qty = A.num(f.qty), price = A.num(f.price), fees = f.fees ? A.num(f.fees) : 0;
+    if (!(qty > 0)) return 'Indique une quantité positive.'; if (!(price > 0)) return 'Indique un prix unitaire positif.'; if (!(fees >= 0)) return 'Les frais doivent être un nombre positif ou nul.';
+    if (!f.date) return 'Choisis une date.';
+    if (f.side === 'sell') { const held = positions(S.trades.filter((x) => x.wallet === f.wallet && (!t || x.id !== t.id)), f.date)[ticker]?.qty || 0; if (qty > held + 1e-9) return `Tu ne détiens que ${A.dec(+held.toFixed(6))} ${ticker} dans ce portefeuille à cette date.`; }
+    A.put('trades', t ? t.id : A.uid(), { ...(t ? A.strip(t) : {}), wallet: f.wallet, side: f.side, ticker, qty, price, fees, date: f.date, note: (f.note || '').trim(), created: (t && t.created) || A.now() });
+    const ex = inst(ticker), d = ex ? A.strip(ex) : { ticker, history: [] };
+    const nd = { ...d, ticker, name: f.name.trim() || d.name || ticker, currency: f.currency, sector: f.sector.trim() || d.sector || '', country: f.country.trim() || d.country || '' };
+    if (nd.price == null || !nd.priceDate || nd.priceDate <= f.date) { nd.price = price; nd.priceDate = f.date; nd.history = addHist(nd.history, f.date, price); }
+    A.put('instruments', ticker, nd);
+    if (!t) A.toast((f.side === 'sell' ? 'Vente' : 'Achat') + ' ajouté');
+  }, t ? 'Enregistrer' : 'Ajouter');
+}
+const addHist = (h, d, p) => (h || []).filter((x) => x[0] !== d).concat([[d, p]]).sort((a, b) => a[0].localeCompare(b[0])).slice(-400);
+function formWallet(w, onCreate) {
+  const v = w || { type: 'CTO', currency: 'EUR' };
+  A.open(w ? 'Modifier le portefeuille' : 'Nouveau portefeuille', `
+  ${A.field('Nom', `<input name="name" value="${esc(v.name || '')}" placeholder="Ex. CTO, PEA, CTO Dividende" maxlength="60" required>`)}
+  <div class="two">${A.field('Type', `<select name="type">${A.options(TYPES.map((x) => [x, x]), v.type)}</select>`)}${A.field('Devise', `<select name="currency">${A.options([['EUR', '€ Euro'], ['USD', '$ Dollar']], v.currency)}</select>`)}</div>`, (f) => {
+    const name = f.name.trim(); if (!name) return 'Donne un nom à ce portefeuille.';
+    const id = w ? w.id : A.uid();
+    A.put('wallets', id, { name, type: f.type, currency: f.currency, created: (w && w.created) || A.now() });
+    if (!w && onCreate) { onCreate(id); A.toast('Portefeuille créé'); A.render(); } else if (!w) { location.hash = 'pf-' + id; A.toast('Portefeuille créé'); }
+  }, w ? 'Enregistrer' : 'Créer le portefeuille');
+}
+function formDelWallet(w) {
+  const trs = S.trades.filter((t) => t.wallet === w.id), dv = S.dividends.filter((d) => d.wallet === w.id);
+  A.open('Supprimer « ' + esc(w.name) + ' » ?', `<p style="margin:0">${trs.length + dv.length ? 'Supprimé avec lui : ' + [trs.length && trs.length + ' transaction' + (trs.length > 1 ? 's' : ''), dv.length && dv.length + ' dividende' + (dv.length > 1 ? 's' : '')].filter(Boolean).join(', ') + '. ' : ''}C’est définitif.</p>`, () => {
+    A.removeMany([['trades', trs], ['dividends', dv], ['wallets', [w]]]); location.hash = 'investissements'; A.toast('« ' + w.name + ' » supprimé');
+  }, 'Supprimer définitivement', true);
+}
+function formPrices() {
+  const held = [...new Set(S.trades.map((t) => tickId(t.ticker)))].filter((k) => Object.values(positions(S.trades)).some((p) => p.ticker === k && p.qty > 0));
+  const anyUsd = S.wallets.some((w) => w.currency === 'USD') || S.instruments.some((i) => i.currency === 'USD') || disp() === 'USD';
+  if (!held.length && !anyUsd) { A.toast('Ajoute d’abord une transaction'); return; }
+  A.open('Mettre à jour les prix', `<p class="lbl">Recopie le dernier cours de chaque titre (depuis ton appli ou ton courtier). Une fois par semaine suffit.</p>
+  ${A.field('Date des prix', `<input type="date" name="date" value="${A.TODAY}">`)}
+  <div class="prices">${held.map((k) => { const i = inst(k); return `<label><span><b>${esc(k)}</b> <span class="lbl">${esc(i?.name || '')}${i?.priceDate ? ' · ' + esc(A.dayLabel(i.priceDate)) : ''}</span></span><input name="p_${esc(k)}" inputmode="decimal" value="${esc(A.dec(i?.price))}" placeholder="${i?.currency === 'USD' ? '$' : '€'}" aria-label="Prix de ${esc(k)} en ${i?.currency === 'USD' ? 'dollars' : 'euros'}"></label>`; }).join('')}</div>
+  ${anyUsd ? A.field('Taux de change : 1 € = … $', `<input name="rate" inputmode="decimal" value="${esc(A.dec(rate()))}" placeholder="Ex. 1,08">`) : ''}`, (f) => {
+    const d = f.date || A.TODAY, writes = [];
+    for (const k of held) {
+      const raw = f['p_' + k]; if (raw == null || raw === '') continue;
+      const p = A.num(raw); if (!(p > 0)) return 'Prix invalide pour ' + k + '.';
+      const i = inst(k); const base = i ? A.strip(i) : { ticker: k, name: k, currency: 'EUR', history: [] };
+      if (i && i.price === p && i.priceDate === d) continue;
+      writes.push([k, { ...base, price: p, priceDate: d, history: addHist(base.history, d, p) }]);
+    }
+    let r = null; if (anyUsd && f.rate) { r = A.num(f.rate); if (!(r > 0)) return 'Taux de change invalide.'; }
+    (async () => { for (const [k, data] of writes) await A.put('instruments', k, data); if (r && r !== rate()) await A.put('settings', 'invest', { ...cfg(), usdPerEur: r }); })();
+    A.toast(writes.length ? writes.length + ' prix mis à jour' : 'Rien à mettre à jour');
+  }, 'Enregistrer les prix');
+}
+function formInst(k) {
+  const i = inst(k) || { ticker: k };
+  A.open('Titre ' + esc(k), `${A.field('Nom de la société', `<input name="name" value="${esc(i.name || '')}" maxlength="80">`)}
+  <div class="two">${A.field('Secteur', `<input name="sector" list="secList" value="${esc(i.sector || '')}" maxlength="40"><datalist id="secList">${sectors().map((x) => `<option value="${esc(x)}">`).join('')}</datalist>`)}${A.field('Pays', `<input name="country" list="cnList" value="${esc(i.country || '')}" maxlength="40"><datalist id="cnList">${countries().map((x) => `<option value="${esc(x)}">`).join('')}</datalist>`)}</div>
+  <div class="two">${A.field('Prix actuel', `<input name="price" inputmode="decimal" value="${esc(A.dec(i.price))}">`)}${A.field('Devise', `<select name="currency">${A.options([['EUR', '€ Euro'], ['USD', '$ Dollar']], i.currency || 'EUR')}</select>`)}</div>`, (f) => {
+    const p = f.price ? A.num(f.price) : i.price; if (f.price && !(p > 0)) return 'Prix invalide.';
+    const base = i.id ? A.strip(i) : { ticker: k, history: [] };
+    const nd = { ...base, name: f.name.trim() || k, sector: f.sector.trim(), country: f.country.trim(), currency: f.currency };
+    if (p !== i.price) { nd.price = p; nd.priceDate = A.TODAY; nd.history = addHist(base.history, A.TODAY, p); }
+    A.put('instruments', tickId(k), nd);
+  });
+}
+function formDiv(x, walletId) {
+  if (needWallet()) return;
+  const v = x || { status: 'paid', date: A.TODAY, wallet: walletId || S.wallets[0].id };
+  A.open(x ? 'Modifier le dividende' : 'Nouveau dividende', `
+  ${A.radios('status', [['paid', 'Reçu'], ['confirmed', 'Confirmé'], ['estimated', 'Estimé']], v.status)}
+  <div class="two">${A.field('Portefeuille', `<select name="wallet">${walletOpts(v.wallet)}</select>`)}${A.field('Symbole', `<input name="ticker" list="tkList" value="${esc(v.ticker || '')}" placeholder="Ex. TTE.PA" maxlength="20" required><datalist id="tkList">${tickers().map((k) => `<option value="${esc(k)}">`).join('')}</datalist>`)}</div>
+  <div class="two">${A.field('Date de versement', `<input type="date" name="date" value="${esc(v.date)}">`)}${A.field('Montant total', `<input name="amount" inputmode="decimal" value="${esc(A.dec(v.amount))}" placeholder="Ex. 5,86">`)}</div>
+  ${A.field('Devise', `<select name="currency">${A.options([['EUR', '€ Euro'], ['USD', '$ Dollar']], v.currency || (v.ticker ? curOf(v.ticker, v.wallet) : walletCur(v.wallet)))}</select>`)}`, (f) => {
+    if (!f.ticker.trim()) return 'Indique le symbole du titre.'; const a = A.num(f.amount); if (!(a > 0)) return 'Indique un montant positif.'; if (!f.date) return 'Choisis une date.';
+    A.put('dividends', x ? x.id : A.uid(), { wallet: f.wallet, ticker: tickId(f.ticker), date: f.date, amount: a, currency: f.currency, status: f.status, created: (x && x.created) || A.now() });
+  }, x ? 'Enregistrer' : 'Ajouter');
+}
+function formEvent() {
+  A.open('Nouvel événement', `<div class="two">${A.field('Date', `<input type="date" name="date" value="${A.TODAY}">`)}${A.field('Type', `<select name="kind">${A.options(Object.entries(EVK), 'resultats')}</select>`)}</div>
+  ${A.field('Symbole (facultatif)', `<input name="ticker" list="tkList" maxlength="20" placeholder="Ex. NVDA"><datalist id="tkList">${tickers().map((k) => `<option value="${esc(k)}">`).join('')}</datalist>`)}
+  ${A.field('Note', '<input name="title" maxlength="140" placeholder="Ex. Résultats du 4e trimestre">')}`, (f) => {
+    if (!f.date) return 'Choisis une date.'; if (!f.ticker.trim() && !f.title.trim()) return 'Indique un symbole ou une note.';
+    A.put('events', A.uid(), { date: f.date, kind: f.kind, ticker: f.ticker.trim() ? tickId(f.ticker) : '', title: f.title.trim(), created: A.now() });
+  }, 'Ajouter');
+}
+A.inv = { tickId, inst, positions, addHist, formWallet };
+Object.assign(A.acts, {
+  'inv-display': (el) => A.put('settings', 'invest', { ...cfg(), display: el.value }),
+  'inv-cur': (el, id) => A.put('settings', 'invest', { ...cfg(), display: id }),
+  'inv-prices': () => formPrices(),
+  'tr-new': (el, id) => formTrade(null, id || (A.route().sub === 'pf' ? A.route().id : null)),
+  'tr-edit': (el, id) => A.get('trades', id) && formTrade(A.get('trades', id)),
+  'tr-del': (el, id) => A.remove('trades', id, 'Transaction supprimée'),
+  'tx-wallet': (el) => { location.hash = el.value ? 'tx-' + el.value : 'inv-transactions'; },
+  'tx-tick': (el) => { S.ui.txt = el.value; A.render(); },
+  'tx-more': () => { S.ui.txl = (S.ui.txl || 100) + 100; A.render(); },
+  'wal-new': () => formWallet(),
+  'wal-edit': (el, id) => A.get('wallets', id) && formWallet(A.get('wallets', id)),
+  'wal-del': (el, id) => A.get('wallets', id) && formDelWallet(A.get('wallets', id)),
+  'inst-edit': (el, id) => formInst(id),
+  'div-new': (el, id) => formDiv(null, id || (A.route().sub === 'pf' ? A.route().id : null)),
+  'div-edit': (el, id) => A.get('dividends', id) && formDiv(A.get('dividends', id)),
+  'div-del': (el, id) => A.remove('dividends', id, 'Dividende supprimé'),
+  'div-paid': (el, id) => { A.patch('dividends', id, { status: 'paid' }); A.toast('Dividende marqué comme reçu'); },
+  'ev-new': () => formEvent(),
+  'ev-del': (el, id) => A.remove('events', id, 'Événement supprimé'),
+  'cal-m': (el) => { S.ui.calM = A.monthAdd(A.ui('calM', A.TODAY.slice(0, 7)), +el.dataset.d); A.render(); }
+});
+})();
