@@ -402,6 +402,29 @@ main{view-transition-name:page}
 .ev-x.abs span:first-child{transform:none}.ev-x.abs span:last-child{transform:translateX(-100%)}
 section.card:has(.evo.mc)>div:first-child:not(.evo){text-align:center}
 @media(max-width:600px){.mc .ev-plot{height:170px}}
+
+/* DÉPENSES : budgets par catégorie et dépenses mensuelles */
+.buds{list-style:none;margin:0;padding:0;display:flex;flex-direction:column;gap:16px}
+.bud{display:flex;flex-direction:column;gap:6px}
+.bud-t{display:flex;justify-content:space-between;align-items:baseline;gap:12px;font-size:15px}
+.bud-c{font-weight:600}
+.bud-n{font:13px var(--mono);color:var(--muted);white-space:nowrap}.bud-n b{color:var(--ink);font-weight:600}
+.bud-bar{height:8px;border-radius:4px;background:var(--soft);overflow:hidden}
+.bud-bar i{display:block;height:100%;border-radius:4px;background:var(--accent-line);transition:width .45s cubic-bezier(.2,.8,.2,1),background-color .3s;animation:mm-in .6s cubic-bezier(.2,.8,.2,1) both;transform-origin:left}
+.bud-l{font:12px var(--mono);color:var(--muted)}
+.bud.warn .bud-bar i{background:light-dark(#B86E00,#FFB23F)}.bud.warn .bud-l{color:light-dark(#B86E00,#FFB23F)}
+.bud.over .bud-bar i{background:var(--loss)}.bud.over .bud-l,.bud.over .bud-n b{color:var(--loss)}
+.bud-form{display:flex;flex-direction:column;max-height:52vh;overflow:auto}
+.bud-f{display:grid;grid-template-columns:1fr 110px 16px;align-items:center;gap:10px;padding:6px 0;border-bottom:1px solid var(--rule);font-size:15px}
+.bud-f input{text-align:right}.bud-f em{font-style:normal;color:var(--muted)}
+.chk{display:flex;gap:12px;align-items:flex-start;font-size:15px;cursor:pointer}
+.chk input{width:20px;height:20px;margin:1px 0 0;accent-color:var(--accent-line);flex:none}
+.chk span{display:flex;flex-direction:column;gap:2px}.chk small{font-size:13px;color:var(--muted)}
+.item.rec .grow{display:flex;flex-direction:column;gap:2px;min-width:0}
+.item.rec .rec-a{font:500 14px var(--mono);white-space:nowrap}
+.item.rec.off{opacity:.55}
+.rec-tag{display:block;font:400 12px var(--mono);color:var(--muted);margin-top:2px}
+@media(max-width:600px){.kpis .kpi .v{font-size:clamp(19px,6.2vw,26px)}}
 </style>
 <script src="stack.js"></script>
 </head>

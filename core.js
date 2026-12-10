@@ -1,7 +1,7 @@
 /* Ma vie — cœur : données, navigation, formulaires, graphiques partagés */
 (() => {
 const A = (window.App = {});
-A.COLS = ['biz', 'ops', 'actions', 'notes', 'ideas', 'expenses', 'wallets', 'trades', 'instruments', 'dividends', 'events', 'skills', 'practice', 'milestones', 'habits', 'days', 'sport', 'goals', 'settings', 'accounts', 'reviews'];
+A.COLS = ['biz', 'ops', 'actions', 'notes', 'ideas', 'expenses', 'wallets', 'trades', 'instruments', 'dividends', 'events', 'skills', 'practice', 'milestones', 'habits', 'days', 'sport', 'goals', 'settings', 'accounts', 'reviews', 'recur'];
 A.MODULES = [
   { id: 'accueil', name: 'Accueil', short: 'Accueil' },
   { id: 'business', name: 'Business', short: 'Business' },
@@ -90,7 +90,7 @@ async function connect() {
       later();
     }, (e) => { clearTimeout(timer); S.loaded[col] = true; S.slow = false; if (e.code === 'revoked') S.readOnly = true; S.error = true; later(); });
   });
-  if (db.loadAll) db.loadAll().then(() => { S.error = false; S.offline = false; clearTimeout(timer); S.slow = false; later(); if (A.refreshPrices) setTimeout(() => A.refreshPrices(false), 1200); }).catch((e) => { clearTimeout(timer); S.slow = false; if (e && e.code === 'invalid_argument') S.error = true; else S.offline = true; A.COLS.forEach((c) => (S.loaded[c] = true)); later(); });
+  if (db.loadAll) db.loadAll().then(() => { S.error = false; S.offline = false; clearTimeout(timer); S.slow = false; later(); if (A.refreshPrices) setTimeout(() => A.refreshPrices(false), 1200); if (A.runRecurring) setTimeout(() => A.runRecurring(), 600); }).catch((e) => { clearTimeout(timer); S.slow = false; if (e && e.code === 'invalid_argument') S.error = true; else S.offline = true; A.COLS.forEach((c) => (S.loaded[c] = true)); later(); });
 }
 
 /* ---------- morceaux d'interface ---------- */
@@ -407,7 +407,7 @@ const closeMenus = (keep) => document.querySelectorAll('details.more[open],detai
 document.addEventListener('click', (e) => { const d = e.target.closest('details.more,details.sw'); closeMenus(d && !e.target.closest('.menu a,.menu button') ? d : null); }, true);
 document.addEventListener('keydown', (e) => { if (e.key === 'Escape') closeMenus(); });
 A.smooth = (fn) => { if (document.startViewTransition && !A.calm.matches && !document.hidden) document.startViewTransition(fn); else fn(); };
-document.addEventListener('visibilitychange', () => { if (document.visibilityState === 'visible' && A.refreshPrices) setTimeout(() => A.refreshPrices(false), 1500); });
+document.addEventListener('visibilitychange', () => { if (document.visibilityState !== 'visible') return; if (A.refreshPrices) setTimeout(() => A.refreshPrices(false), 1500); if (A.runRecurring) setTimeout(() => A.runRecurring(), 2500); });
 window.addEventListener('hashchange', () => { S.ui.limit = null; A.smooth(() => { A.render(); window.scrollTo(0, 0); }); });
 
 /* ---------- thème ---------- */
