@@ -87,26 +87,24 @@ function resample(sub, N) {
 }
 const flow = (t, to) => { const c = curOf(t.ticker, t.wallet), g = (+t.qty || 0) * (+t.price || 0); return conv(t.side === 'sell' ? -(g - (+t.fees || 0)) : g + (+t.fees || 0), c, to); };
 const monthEnd = (m) => { const [y, mo] = m.split('-').map(Number); return A.isoDay(new Date(y, mo, 0)); };
-function heatRows(trs, to) {
-  if (!trs.length) return { perf: [], inv: [] };
-  const first = sorted(trs)[0].date.slice(0, 7), curM = A.TODAY.slice(0, 7), perf = [], inv = [];
+/* mois par mois : rendement (hors versements) et montant net investi, pour chaque année */
+function monthData(trs, to) {
+  if (!trs.length) return [];
+  const first = sorted(trs)[0].date.slice(0, 7), curM = A.TODAY.slice(0, 7), years = [];
+  if (first > curM) return [];
   for (let y = +first.slice(0, 4); y <= +curM.slice(0, 4); y++) {
-    const pc = [], ic = []; let comp = 1, any = false, invY = 0;
+    const months = []; let comp = 1, any = false, invY = 0;
     for (let mo = 1; mo <= 12; mo++) {
-      const m = y + '-' + A.pad(mo);
-      if (m < first || m > curM) { pc.push({ t: '', bg: 'var(--soft)' }); ic.push({ t: '', bg: 'var(--soft)' }); continue; }
+      const m = y + '-' + A.pad(mo); if (m < first || m > curM) continue;
       const F = A.sum(trs.filter((t) => (t.date || '').slice(0, 7) === m), (t) => flow(t, to));
       const end = m === curM ? A.TODAY : monthEnd(m), v0 = valueAt(trs, monthEnd(A.monthAdd(m, -1)), to).v, v1 = valueAt(trs, end, to).v;
       const den = v0 + F / 2, r = den > 0 ? (v1 - v0 - F) / den : null;
       if (r != null) { comp *= 1 + r; any = true; }
-      pc.push(r == null ? { t: '', bg: 'var(--soft)' } : { t: (r > 0 ? '+' : r < 0 ? '−' : '') + Math.abs(r * 100).toFixed(1).replace('.', ','), bg: A.tone(r), title: A.monthLong(m) + ' : ' + A.pct(r) });
-      invY += F; ic.push(Math.abs(F) < 0.5 ? { t: '', bg: 'var(--soft)' } : { t: (F < 0 ? '−' : '') + kfmt(Math.abs(F)), bg: F > 0 ? A.tone(Math.min(0.15, F / 20000 + 0.02)) : A.tone(-0.03), title: A.monthLong(m) + ' : ' + A.money(F, true, to) });
+      invY += F; months.push({ m, r, F, now: m === curM });
     }
-    const yr = comp - 1;
-    perf.push({ year: y, cells: pc, total: any ? { t: (yr > 0 ? '+' : yr < 0 ? '−' : '') + Math.abs(yr * 100).toFixed(1).replace('.', ','), bg: A.tone(yr) } : { t: '', bg: 'var(--soft)' } });
-    inv.push({ year: y, cells: ic, total: { t: Math.abs(invY) < 0.5 ? '' : kfmt(invY), bg: invY > 0 ? A.tone(0.1) : 'var(--soft)' } });
+    years.push({ year: String(y), months: months.reverse(), r: any ? comp - 1 : null, F: invY });
   }
-  return { perf: perf.reverse(), inv: inv.reverse() };
+  return years.reverse();
 }
 function moves(lines, days) {
   const d = A.addDays(A.TODAY, -days);
@@ -155,11 +153,27 @@ function evoCard(trs, to, title) {
     <div class="ev-per">${A.seg('per', [['1M', '1M'], ['6M', '6M'], ['1A', '1A'], ['Tout', 'Tout']], per)}</div></section>`;
 }
 
+const pct1 = (r) => (r > 0.0005 ? '+' : r < -0.0005 ? '−' : '') + Math.abs(r * 100).toFixed(1).replace('.', ',') + ' %';
+const money0 = (n, to) => new Intl.NumberFormat('fr-FR', { style: 'currency', currency: to, currencyDisplay: 'narrowSymbol', maximumFractionDigits: 0 }).format(n).replace(/[\u202f\u00a0]/g, ' ').replace('-', '−');
 function heatCards(trs, to) {
-  const h = heatRows(trs, to);
-  if (!h.perf.length) return '';
-  return `<div class="row"><section class="card" style="flex:1 1 460px"><div><h2 class="h">Performance mensuelle</h2><p class="lbl" style="margin-top:4px">Rendement de chaque mois en %, hors versements</p></div>${A.heat(h.perf)}</section>
-  <section class="card" style="flex:1 1 460px"><div><h2 class="h">Investissements mensuels</h2><p class="lbl" style="margin-top:4px">Montant net investi chaque mois, en ${to === 'USD' ? '$' : '€'}</p></div>${A.heat(h.inv)}</section></div>`;
+  const years = monthData(trs, to); if (!years.length) return '';
+  const mode = A.ui('mm', 'r'), Y = years.find((y) => y.year === A.ui('mmy', years[0].year)) || years[0], perf = mode === 'r';
+  const ms = Y.months, max = Math.max(1e-9, ...ms.map((x) => Math.abs(perf ? (x.r || 0) : x.F)));
+  const rows = ms.map((x) => {
+    const v = perf ? x.r : x.F, has = v != null && Math.abs(v) > (perf ? 0.00005 : 0.5);
+    const w = has ? Math.max(1.5, Math.abs(v) / max * (perf ? 50 : 100)) : 0;
+    const left = perf ? (v < 0 ? 50 - w : 50) : 0;
+    const txt = !has ? '—' : perf ? pct1(v) : money0(v, to);
+    return `<li class="${x.now ? 'now' : ''}" title="${esc(A.monthLong(x.m))}"><span class="mm-m">${esc(A.monthName(x.m))}${x.now ? '<small>en cours</small>' : ''}</span>
+      <span class="mm-bar${perf ? ' mid' : ''}"><i class="${v < 0 ? 'n' : 'p'}${perf ? '' : ' inv'}" style="left:${left.toFixed(2)}%;width:${w.toFixed(2)}%"></i></span>
+      <span class="mm-n ${perf && has ? A.cls(v) : ''}">${txt}</span></li>`;
+  }).join('');
+  const big = perf ? (Y.r == null ? '—' : pct1(Y.r)) : money0(Y.F, to);
+  const sub = perf ? 'de rendement en ' + Y.year + ', hors versements' : 'investis en ' + Y.year;
+  return `<section class="card mm-card"><div class="ev-top"><h2 class="h">Mois par mois</h2>${A.seg('mm', [['r', 'Rendement'], ['i', 'Investi']], mode)}</div>
+    <div class="ev-head"><span class="ev-v">${big}</span><span class="ev-date">${sub}</span></div>
+    ${years.length > 1 ? `<div class="ev-per">${A.seg('mmy', years.map((y) => [y.year, y.year]), Y.year)}</div>` : ''}
+    <ol class="mm">${rows}</ol></section>`;
 }
 function posVisual(lines, to) {
   const tot = A.sum(lines, (l) => l.valTo) || 1;

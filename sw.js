@@ -1,5 +1,5 @@
 /* Ma vie — service worker : l'appli s'ouvre même sans réseau (données : dernière copie de l'appareil) */
-const CACHE = 'ma-vie-v23';
+const CACHE = 'ma-vie-v24';
 const FILES = ['./', 'index.html', 'stack.js', 'config.js', 'supabase.js', 'vendor/idiomorph/idiomorph.min.js', 'core.js', 'business.js', 'trading.js', 'depenses.js', 'invest.js', 'import.js', 'skills.js', 'perso.js', 'home.js', 'settings.js', 'store.js', 'manifest.webmanifest', 'icon-192.png', 'icon-512.png', 'apple-touch-icon.png', 'favicon.png'];
 self.addEventListener('install', (e) => { e.waitUntil(caches.open(CACHE).then((c) => c.addAll(FILES)).then(() => self.skipWaiting())); });
 self.addEventListener('activate', (e) => { e.waitUntil(caches.keys().then((ks) => Promise.all(ks.filter((k) => k !== CACHE).map((k) => caches.delete(k)))).then(() => self.clients.claim())); });
