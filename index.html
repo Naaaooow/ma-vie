@@ -355,13 +355,13 @@ main{view-transition-name:page}
 .ev-plot{position:relative;height:280px;margin:8px 8px 0;touch-action:pan-y;cursor:crosshair;user-select:none;-webkit-user-select:none}
 .ev-plot svg{position:absolute;inset:0;width:100%;height:100%;overflow:visible;animation:ev-in .9s cubic-bezier(.2,.8,.2,1)}
 @keyframes ev-in{from{clip-path:inset(0 100% 0 0)}to{clip-path:inset(0 0 0 0)}}
-.ev-line{fill:none;stroke:var(--accent-line);stroke-width:2.5;stroke-linejoin:round;stroke-linecap:round;vector-effect:non-scaling-stroke}
+.ev-line{fill:none;stroke:var(--ev-c,var(--accent-line));stroke-width:2.5;stroke-linejoin:round;stroke-linecap:round;vector-effect:non-scaling-stroke}
 .ev-inv{fill:none;stroke:var(--muted2);stroke-width:1.25;stroke-dasharray:2 5;stroke-linecap:round;vector-effect:non-scaling-stroke;opacity:.9}
 .ev-zero{stroke:var(--border);stroke-dasharray:2 4;vector-effect:non-scaling-stroke}
 .ev-cur{position:absolute;top:-6px;bottom:0;width:1px;margin-left:-.5px;background:var(--border);opacity:0;transition:opacity .15s;pointer-events:none}
-.ev-dot{position:absolute;width:12px;height:12px;margin:-6px 0 0 -6px;border-radius:50%;background:var(--accent-line);border:2px solid var(--card);opacity:0;transition:opacity .15s;pointer-events:none}
-.ev-end{position:absolute;width:9px;height:9px;margin:-4.5px 0 0 -4.5px;border-radius:50%;background:var(--accent-line);transition:top .48s cubic-bezier(.2,.8,.2,1),opacity .15s;pointer-events:none}
-.ev-end::after{content:'';position:absolute;inset:-7px;border-radius:50%;background:var(--accent-line);animation:ev-pulse 2.2s ease-out infinite}
+.ev-dot{position:absolute;width:12px;height:12px;margin:-6px 0 0 -6px;border-radius:50%;background:var(--ev-c,var(--accent-line));border:2px solid var(--card);opacity:0;transition:opacity .15s;pointer-events:none}
+.ev-end{position:absolute;width:9px;height:9px;margin:-4.5px 0 0 -4.5px;border-radius:50%;background:var(--ev-c,var(--accent-line));transition:top .48s cubic-bezier(.2,.8,.2,1),left .48s cubic-bezier(.2,.8,.2,1),opacity .15s;pointer-events:none}
+.ev-end::after{content:'';position:absolute;inset:-7px;border-radius:50%;background:inherit;animation:ev-pulse 2.2s ease-out infinite}
 @keyframes ev-pulse{from{transform:scale(.35);opacity:.5}to{transform:scale(1.5);opacity:0}}
 .evo.scrub .ev-cur,.evo.scrub .ev-dot{opacity:1}.evo.scrub .ev-end{opacity:0}
 .ev-x{display:flex;justify-content:space-between;align-items:center;padding:0 8px;font:12px var(--mono);color:var(--muted)}
@@ -386,6 +386,22 @@ main{view-transition-name:page}
 .mm li:nth-child(2) i{animation-delay:.04s}.mm li:nth-child(3) i{animation-delay:.08s}.mm li:nth-child(4) i{animation-delay:.12s}.mm li:nth-child(5) i{animation-delay:.16s}.mm li:nth-child(n+6) i{animation-delay:.2s}
 .mm-n{font:500 13px var(--mono);text-align:right;font-variant-numeric:tabular-nums;color:var(--ink2);white-space:nowrap}
 .mm-n.pos{color:var(--gain)}.mm-n.neg{color:var(--loss)}
+
+/* courbes mois par mois : même famille que la courbe d'évolution */
+.evo.mc{gap:8px}
+.mc .ev-head{gap:2px}
+.mc .ev-v{font-size:clamp(22px,2.6vw,28px)}.mc .ev-v.pos{color:var(--gain)}.mc .ev-v.neg{color:var(--loss)}
+.ev-d:empty{display:none}
+.mc .ev-plot{height:200px}
+.ev-line.n{stroke:var(--loss)}
+.ev-dot.neg,.ev-end.neg{background:var(--loss)}
+.ev-goal{stroke:var(--muted2);stroke-width:1.25;stroke-dasharray:2 5;stroke-linecap:round;vector-effect:non-scaling-stroke}
+.ev-x.abs{display:block;position:relative;height:16px;margin:0 8px;padding:0}
+.ev-x.abs span{position:absolute;top:0;transform:translateX(-50%);transition:color .15s}
+.ev-x.abs span.on{color:var(--ink);font-weight:600}
+.ev-x.abs span:first-child{transform:none}.ev-x.abs span:last-child{transform:translateX(-100%)}
+section.card:has(.evo.mc)>div:first-child:not(.evo){text-align:center}
+@media(max-width:600px){.mc .ev-plot{height:170px}}
 </style>
 <script src="stack.js"></script>
 </head>

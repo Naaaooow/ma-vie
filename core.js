@@ -150,39 +150,6 @@ A.kfmt = (v) => { const a = Math.abs(v); const t = a >= 1e6 ? (v / 1e6).toFixed(
 const nice = (mx) => { if (mx <= 0) return 1; const p = Math.pow(10, Math.floor(Math.log10(mx))), f = mx / p; return (f <= 1 ? 1 : f <= 2 ? 2 : f <= 2.5 ? 2.5 : f <= 5 ? 5 : 10) * p; };
 let cvId = 0;
 /* série mensuelle ou hebdomadaire : [{label, v, cur, title, c}] ; opts : cls (spend, acc), max, goal, aria */
-A.bars = (series, opts = {}) => {
-  const n = series.length; if (!n) return '';
-  const id = 'cv' + (++cvId);
-  const vals = series.map((x) => x.v || 0);
-  const hiRaw = Math.max(0, ...vals, opts.max || 0, opts.goal || 0), loRaw = Math.min(0, ...vals);
-  const hi = nice(hiRaw * 1.08), lo = loRaw < 0 ? -nice(-loRaw * 1.08) : 0;
-  const Y = (v) => 40 + (hi - v) / ((hi - lo) || 1) * 920;
-  const pad = n > 1 ? 28 : 500, X = (i) => n > 1 ? pad + i * (1000 - 2 * pad) / (n - 1) : 500;
-  const P = series.map((x, i) => [X(i), Y(x.v || 0)]), d = smooth(P), y0 = Y(0);
-  const col = opts.color || (opts.cls === 'spend' || opts.cls === 'acc' ? 'var(--accent-line)' : 'var(--gain)');
-  const area = `${d}L${P[n - 1][0].toFixed(1)},${y0.toFixed(1)}L${P[0][0].toFixed(1)},${y0.toFixed(1)}Z`;
-  const ticks = lo < 0 ? [hi, 0, lo] : [hi, hi / 2, 0];
-  const signed = lo < 0;
-  const svg = `<svg viewBox="0 0 1000 1000" preserveAspectRatio="none" aria-hidden="true">
-    <defs><linearGradient id="${id}g" x1="0" y1="0" x2="0" y2="1"><stop offset="0" stop-color="var(--curve-fill)" stop-opacity="1"/><stop offset="1" stop-color="var(--curve-fill)" stop-opacity="0"/></linearGradient>
-    ${signed ? `<linearGradient id="${id}n" x1="0" y1="1" x2="0" y2="0"><stop offset="0" stop-color="var(--loss)" stop-opacity=".22"/><stop offset="1" stop-color="var(--loss)" stop-opacity="0"/></linearGradient>
-    <clipPath id="${id}a"><rect x="0" y="0" width="1000" height="${y0.toFixed(1)}"/></clipPath><clipPath id="${id}b"><rect x="0" y="${y0.toFixed(1)}" width="1000" height="${(1000 - y0).toFixed(1)}"/></clipPath>` : ''}</defs>
-    ${ticks.map((v) => `<line x1="0" x2="1000" y1="${Y(v).toFixed(1)}" y2="${Y(v).toFixed(1)}" stroke="var(--rule)" vector-effect="non-scaling-stroke"/>`).join('')}
-    ${opts.goal ? `<line x1="0" x2="1000" y1="${Y(opts.goal).toFixed(1)}" y2="${Y(opts.goal).toFixed(1)}" stroke="var(--muted2)" stroke-dasharray="4 4" vector-effect="non-scaling-stroke"/>` : ''}
-    ${signed ? `<path d="${area}" fill="url(#${id}g)" clip-path="url(#${id}a)"/><path d="${area}" fill="url(#${id}n)" clip-path="url(#${id}b)"/>
-      <path d="${d}" fill="none" stroke="${col}" stroke-width="2" vector-effect="non-scaling-stroke" clip-path="url(#${id}a)"/><path d="${d}" fill="none" stroke="var(--loss)" stroke-width="2" vector-effect="non-scaling-stroke" clip-path="url(#${id}b)"/>`
-      : `<path d="${area}" fill="url(#${id}g)"/><path d="${d}" fill="none" stroke="${col}" stroke-width="2" vector-effect="non-scaling-stroke"/>`}
-  </svg>`;
-  const pct = (v, t) => (v / 10).toFixed(2) + '%';
-  const dots = series.map((x, i) => {
-    const neg = (x.v || 0) < 0, c = x.c && x.c !== 'var(--accent-dim)' ? x.c : '';
-    const cls = 'cv-dot' + (x.cur ? ' cur' : '') + (c ? ' hit' : '') + (neg ? ' neg' : '');
-    return `<i class="${cls}" style="left:${pct(P[i][0])};top:${pct(P[i][1])}" title="${A.esc(x.title || '')}"></i>${x.cur ? `<b class="cv-val${P[i][0] > 860 ? ' r' : P[i][0] < 140 ? ' l' : ''}" style="left:${pct(P[i][0])};top:${pct(P[i][1])}">${A.esc(x.top || (opts.fmt ? opts.fmt(x.v || 0) : A.kfmt(x.v || 0)))}</b>` : ''}`;
-  }).join('');
-  const ylab = ticks.map((v) => `<span style="top:${pct(Y(v))}">${A.esc(opts.fmt ? opts.fmt(v) : A.kfmt(v))}</span>`).join('');
-  const xlab = series.map((x, i) => `<span class="${i % 2 ? 'odd' : ''}${x.cur ? ' cur' : ''}" style="left:${pct(P[i][0])}">${A.esc(x.label)}</span>`).join('');
-  return `<div class="curve ${opts.cls || ''}" role="img" aria-label="${A.esc(opts.aria || '')}"><div class="cv-plot">${svg}<div class="cv-y">${ylab}</div>${dots}</div><div class="cv-x">${xlab}</div></div>`;
-};
 A.spark = (vals, w = 100, h = 30, color = 'var(--gain)') => {
   if (!vals || vals.length < 2) return '<span class="lbl">—</span>';
   const mn = Math.min(...vals), mx = Math.max(...vals), r = (mx - mn) || 1;
@@ -210,9 +177,14 @@ A.line = (pts, opts = {}) => {
     <div class="xax"><span>${A.esc(A.dayLabel(pts[0].d))}</span><span>${A.esc(A.dayLabel(A.isoDay(new Date((t0 + t1) / 2))))}</span><span>${A.esc(A.dayLabel(pts[pts.length - 1].d))}</span></div>`;
 };
 /* courbe d'évolution : grand chiffre au-dessus, courbe lisse, pointillés pour l'investi, on la parcourt du doigt ou de la souris */
-A.evoLabel = (p, mode, cur, last) => mode === 'p'
-  ? { v: (p.v >= 0 ? '+' : '−') + Math.abs(p.v).toFixed(2).replace('.', ',') + ' %', d: 'de plus-value', c: p.v > 0.004 ? 'pos' : p.v < -0.004 ? 'neg' : '', t: last ? 'Aujourd’hui' : A.dayLabel(p.d) }
-  : { v: A.money(p.v, false, cur), d: A.money(p.v - p.b, true, cur) + ' · ' + A.pct(p.b ? (p.v - p.b) / p.b : 0), c: A.cls(p.v - p.b), t: last ? 'Aujourd’hui' : A.dayLabel(p.d) };
+A.evoLabel = (a, mode, cur, last) => {
+  const [d, v, b] = a;
+  if (mode === 'm') return { v: b, d: '', c: a[3] || '', t: d };
+  return mode === 'p'
+    ? { v: (v >= 0 ? '+' : '−') + Math.abs(v).toFixed(2).replace('.', ',') + ' %', d: 'de plus-value', c: v > 0.004 ? 'pos' : v < -0.004 ? 'neg' : '', t: last ? 'Aujourd’hui' : A.dayLabel(d) }
+    : { v: A.money(v, false, cur), d: A.money(v - b, true, cur) + ' · ' + A.pct(b ? (v - b) / b : 0), c: A.cls(v - b), t: last ? 'Aujourd’hui' : A.dayLabel(d) };
+};
+const areaTo = (p, y0) => p + 'L1000,' + y0 + 'L0,' + y0 + 'Z';
 A.evo = (pts, o = {}) => {
   const n = pts.length, id = 'ev' + (++cvId), pm = o.mode === 'p';
   const vals = pts.flatMap((p) => pm ? [p.v] : [p.v, p.b]).filter((x) => x != null && isFinite(x));
@@ -221,50 +193,91 @@ A.evo = (pts, o = {}) => {
   const Y = (v) => +(300 - (v - mn) / (mx - mn) * 300).toFixed(1), X = (i) => i * 1000 / (n - 1);
   const ys = pts.map((p) => Y(p.v)), yb = pm ? null : pts.map((p) => Y(p.b));
   const d = smooth(ys.map((y, i) => [X(i), y])), db = yb ? smooth(yb.map((y, i) => [X(i), y])) : '';
-  const L = A.evoLabel(pts[n - 1], o.mode, o.cur, true);
+  const L = A.evoLabel([pts[n - 1].d, pts[n - 1].v, pts[n - 1].b], o.mode, o.cur, true);
   const data = JSON.stringify(pts.map((p) => pm ? [p.d, +p.v.toFixed(3)] : [p.d, +p.v.toFixed(2), +p.b.toFixed(2)]));
   return `<div class="evo" data-mode="${pm ? 'p' : 'v'}" data-cur="${A.esc(o.cur || 'EUR')}" data-pts='${A.esc(data)}'>
     <div class="ev-head"><span class="ev-v">${A.esc(L.v)}</span><span class="ev-d ${L.c}">${A.esc(L.d)}</span><span class="ev-date">${A.esc(L.t)}</span></div>
-    <div class="ev-plot"><svg viewBox="0 0 1000 300" preserveAspectRatio="none" aria-hidden="true" data-ys="${ys.join(',')}"${yb ? ` data-yb="${yb.join(',')}"` : ''}>
+    <div class="ev-plot"><svg viewBox="0 0 1000 300" preserveAspectRatio="none" aria-hidden="true" data-ys="${ys.join(',')}"${yb ? ` data-yb="${yb.join(',')}"` : ''} data-y0="300">
       <defs><linearGradient id="${id}g" x1="0" y1="0" x2="0" y2="1"><stop offset="0" style="stop-color:var(--accent-line);stop-opacity:.24"/><stop offset="1" style="stop-color:var(--accent-line);stop-opacity:0"/></linearGradient></defs>
       ${pm ? `<line class="ev-zero" x1="0" x2="1000" y1="${Y(0)}" y2="${Y(0)}"/>` : ''}
-      <path class="ev-area" d="${d}L1000,300L0,300Z" fill="url(#${id}g)"/>
+      <path class="ev-area" d="${areaTo(d, 300)}" fill="url(#${id}g)"/>
       ${db ? `<path class="ev-inv" d="${db}"/>` : ''}
       <path class="ev-line" d="${d}"/>
     </svg><i class="ev-cur"></i><i class="ev-dot"></i><i class="ev-end" style="left:100%;top:${(ys[n - 1] / 3).toFixed(2)}%"></i></div>
     <div class="ev-x"><span>${A.esc(A.dayLabel(pts[0].d))}</span>${pm ? '' : '<span class="ev-key"><i></i>investi</span>'}<span>Aujourd’hui</span></div>
   </div>`;
 };
+/* courbe mois par mois (ou semaine par semaine) : même style que l'évolution, sans grille ni graduations ;
+   le chiffre au-dessus suit le doigt, la partie sous zéro passe en orange */
+A.bars = (series, opts = {}) => {
+  if (!series.length) return '';
+  if (series.length === 1) series = [series[0], series[0]];
+  const n = series.length, id = 'mc' + (++cvId), vals = series.map((x) => +x.v || 0);
+  let mn = Math.min(0, ...vals), mx = Math.max(0, ...vals, opts.max || 0, opts.goal || 0); if (mx === mn) mx = mn + 1;
+  const span = mx - mn; mx += span * 0.16; if (mn < 0) mn -= span * 0.1;
+  const signed = mn < 0, Y = (v) => +(300 - (v - mn) / (mx - mn) * 300).toFixed(1), X = (i) => i * 1000 / (n - 1);
+  const ys = vals.map(Y), y0 = Y(0), d = smooth(ys.map((y, i) => [X(i), y])), area = areaTo(d, y0);
+  let ci = series.findIndex((x) => x.cur); if (ci < 0) ci = n - 1;
+  const col = opts.color || (opts.cls === 'spend' || opts.cls === 'acc' ? 'var(--accent-line)' : 'var(--gain)');
+  const fmt = (v) => opts.fmt ? opts.fmt(v) : A.money(v, signed);
+  const data = series.map((x, i) => { const t = String(x.title || ''), k = t.indexOf(' : '); return [k > 0 ? t.slice(0, k) : (x.label || ''), vals[i], k > 0 ? t.slice(k + 3) : fmt(vals[i]), signed ? A.cls(vals[i]) : '']; });
+  const L = A.evoLabel(data[ci], 'm');
+  const short = series.every((x) => String(x.label || '').length <= 3);
+  const xl = series.map((x, i) => `<span class="${i === ci ? 'on' : ''}" style="left:${(X(i) / 10).toFixed(2)}%">${A.esc(short ? x.label : String(x.label || '').charAt(0).toUpperCase())}</span>`).join('');
+  const yg = opts.goal ? Y(opts.goal) : null;
+  return `<div class="evo mc" data-mode="m" data-ci="${ci}" data-pts='${A.esc(JSON.stringify(data))}' style="--ev-c:${col}" role="img" aria-label="${A.esc(opts.aria || '')}">
+    <div class="ev-head"><span class="ev-v ${L.c}">${A.esc(L.v)}</span><span class="ev-d"></span><span class="ev-date">${A.esc(L.t)}</span></div>
+    <div class="ev-plot"><svg viewBox="0 0 1000 300" preserveAspectRatio="none" aria-hidden="true" data-ys="${ys.join(',')}" data-y0="${y0}"${yg != null ? ` data-yg="${yg}"` : ''}>
+      <defs><linearGradient id="${id}g" x1="0" y1="0" x2="0" y2="1"><stop offset="0" style="stop-color:var(--ev-c);stop-opacity:.22"/><stop offset="1" style="stop-color:var(--ev-c);stop-opacity:0"/></linearGradient>
+      ${signed ? `<linearGradient id="${id}n" x1="0" y1="1" x2="0" y2="0"><stop offset="0" style="stop-color:var(--loss);stop-opacity:.22"/><stop offset="1" style="stop-color:var(--loss);stop-opacity:0"/></linearGradient>
+      <clipPath id="${id}a"><rect class="ev-ca" x="-20" y="-40" width="1040" height="${y0 + 43}"/></clipPath><clipPath id="${id}b"><rect class="ev-cb" x="-20" y="${y0 + 3}" width="1040" height="${337 - y0}"/></clipPath>` : ''}</defs>
+      ${signed ? `<line class="ev-zero z0" x1="0" x2="1000" y1="${y0}" y2="${y0}"/>` : ''}
+      ${yg != null ? `<line class="ev-goal" x1="0" x2="1000" y1="${yg}" y2="${yg}"/>` : ''}
+      <path class="ev-area" d="${area}" fill="url(#${id}g)"${signed ? ` clip-path="url(#${id}a)"` : ''}/>
+      ${signed ? `<path class="ev-area" d="${area}" fill="url(#${id}n)" clip-path="url(#${id}b)"/>` : ''}
+      <path class="ev-line" d="${d}"${signed ? ` clip-path="url(#${id}a)"` : ''}/>
+      ${signed ? `<path class="ev-line n" d="${d}" clip-path="url(#${id}b)"/>` : ''}
+    </svg><i class="ev-cur"></i><i class="ev-dot"></i><i class="ev-end${vals[ci] < 0 ? ' neg' : ''}" style="left:${(X(ci) / 10).toFixed(2)}%;top:${(ys[ci] / 3).toFixed(2)}%"></i></div>
+    <div class="ev-x abs">${xl}</div>
+  </div>`;
+};
 const parseYs = (s) => (s ? s.split(',').map(Number) : null);
 const evoAnimate = (el) => {
   const svg = el.querySelector('svg'); if (!svg) return;
-  const ys = parseYs(svg.dataset.ys), yb = parseYs(svg.dataset.yb), prev = svg._prev; svg._prev = { ys, yb };
-  if (!prev || A.calm.matches || prev.ys.length !== ys.length || prev.ys.every((y, i) => y === ys[i])) return;
-  const line = svg.querySelector('.ev-line'), area = svg.querySelector('.ev-area'), inv = svg.querySelector('.ev-inv');
+  const ds = svg.dataset, ys = parseYs(ds.ys), yb = parseYs(ds.yb), y0 = +(ds.y0 || 300), yg = ds.yg != null ? +ds.yg : null, prev = svg._prev;
+  svg._prev = { ys, yb, y0, yg };
+  if (!prev || A.calm.matches || prev.ys.length !== ys.length || (prev.y0 === y0 && prev.ys.every((y, i) => y === ys[i]))) return;
+  const q = (s) => svg.querySelector(s), lines = svg.querySelectorAll('.ev-line'), areas = svg.querySelectorAll('.ev-area'), inv = q('.ev-inv');
+  const ca = q('.ev-ca'), cb = q('.ev-cb'), z0 = q('.z0'), goal = q('.ev-goal');
   const fromB = prev.yb || ys, t0 = performance.now(), D = 480, ease = (t) => 1 - Math.pow(1 - t, 3), N = ys.length;
-  const path = (arr) => smooth(arr.map((y, i) => [i * 1000 / (N - 1), y]));
+  const path = (arr) => smooth(arr.map((y, i) => [i * 1000 / (N - 1), y])), mix = (a, b, k) => a + (b - a) * k;
   cancelAnimationFrame(svg._raf);
   const step = (now) => {
-    const k = ease(Math.min(1, (now - t0) / D)), cy = ys.map((y, i) => prev.ys[i] + (y - prev.ys[i]) * k), p = path(cy);
-    line.setAttribute('d', p); area.setAttribute('d', p + 'L1000,300L0,300Z');
-    if (inv && yb) inv.setAttribute('d', path(yb.map((y, i) => fromB[i] + (y - fromB[i]) * k)));
+    const k = ease(Math.min(1, (now - t0) / D)), p = path(ys.map((y, i) => mix(prev.ys[i], y, k))), c0 = +mix(prev.y0, y0, k).toFixed(1);
+    lines.forEach((l) => l.setAttribute('d', p)); areas.forEach((a) => a.setAttribute('d', areaTo(p, c0)));
+    if (inv && yb) inv.setAttribute('d', path(yb.map((y, i) => mix(fromB[i], y, k))));
+    if (ca && cb) { ca.setAttribute('height', c0 + 43); cb.setAttribute('y', c0 + 3); cb.setAttribute('height', 337 - c0); }
+    if (z0) { z0.setAttribute('y1', c0); z0.setAttribute('y2', c0); }
+    if (goal && yg != null && prev.yg != null) { const g = mix(prev.yg, yg, k); goal.setAttribute('y1', g); goal.setAttribute('y2', g); }
     if (k < 1) svg._raf = requestAnimationFrame(step);
   };
   step(t0); svg._raf = requestAnimationFrame(step);
 };
+const evoPts = (el) => { if (el._raw !== el.dataset.pts) { el._raw = el.dataset.pts; el._pts = JSON.parse(el.dataset.pts); } return el._pts; };
 const evoShow = (el, i) => {
-  if (el._raw !== el.dataset.pts) { el._raw = el.dataset.pts; el._pts = JSON.parse(el.dataset.pts); }
-  const pts = el._pts, n = pts.length, last = i == null || i >= n - 1; if (i == null) i = n - 1;
-  const [d, v, b] = pts[i], L = A.evoLabel({ d, v, b }, el.dataset.mode, el.dataset.cur, last);
-  const q = (s) => el.querySelector(s);
-  q('.ev-v').textContent = L.v; q('.ev-d').textContent = L.d; q('.ev-d').className = 'ev-d ' + L.c; q('.ev-date').textContent = L.t;
-  const ys = parseYs(q('svg').dataset.ys), x = (i / (n - 1) * 100).toFixed(2) + '%';
-  q('.ev-cur').style.left = x; q('.ev-dot').style.left = x; q('.ev-dot').style.top = (ys[i] / 3).toFixed(2) + '%';
+  const pts = evoPts(el), n = pts.length, mode = el.dataset.mode, rest = i == null;
+  if (rest) i = el.dataset.ci != null ? +el.dataset.ci : n - 1;
+  const L = A.evoLabel(pts[i], mode, el.dataset.cur, rest || i >= n - 1), q = (s) => el.querySelector(s);
+  q('.ev-v').textContent = L.v; q('.ev-v').className = 'ev-v ' + (mode === 'm' ? L.c : '');
+  q('.ev-d').textContent = L.d; q('.ev-d').className = 'ev-d ' + (mode === 'm' ? '' : L.c); q('.ev-date').textContent = L.t;
+  const ys = parseYs(q('svg').dataset.ys), x = (i / (n - 1) * 100).toFixed(2) + '%', dot = q('.ev-dot');
+  q('.ev-cur').style.left = x; dot.style.left = x; dot.style.top = (ys[i] / 3).toFixed(2) + '%'; dot.classList.toggle('neg', mode === 'm' && pts[i][1] < 0);
+  el.querySelectorAll('.ev-x.abs span').forEach((s, k) => s.classList.toggle('on', k === i));
 };
 const evoBind = (el) => {
   if (el._bound) return; el._bound = true;
   const plot = el.querySelector('.ev-plot');
-  const at = (e) => { const r = plot.getBoundingClientRect(), n = JSON.parse(el.dataset.pts).length; return Math.round(Math.min(1, Math.max(0, (e.clientX - r.left) / r.width)) * (n - 1)); };
+  const at = (e) => { const r = plot.getBoundingClientRect(), n = evoPts(el).length; return Math.round(Math.min(1, Math.max(0, (e.clientX - r.left) / r.width)) * (n - 1)); };
   const move = (e) => { el.classList.add('scrub'); evoShow(el, at(e)); };
   const off = () => { el.classList.remove('scrub'); evoShow(el, null); };
   plot.addEventListener('pointerdown', move); plot.addEventListener('pointermove', move);
