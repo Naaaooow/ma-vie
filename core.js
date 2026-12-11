@@ -1,11 +1,12 @@
 /* Ma vie — cœur : données, navigation, formulaires, graphiques partagés */
 (() => {
 const A = (window.App = {});
-A.COLS = ['biz', 'ops', 'actions', 'notes', 'ideas', 'expenses', 'wallets', 'trades', 'instruments', 'dividends', 'events', 'skills', 'practice', 'milestones', 'habits', 'days', 'sport', 'goals', 'settings', 'accounts', 'reviews', 'recur'];
+A.COLS = ['biz', 'ops', 'actions', 'notes', 'ideas', 'expenses', 'wallets', 'trades', 'instruments', 'dividends', 'events', 'skills', 'practice', 'milestones', 'habits', 'days', 'sport', 'goals', 'settings', 'accounts', 'reviews', 'recur', 'bank'];
 A.MODULES = [
   { id: 'accueil', name: 'Accueil', short: 'Accueil' },
   { id: 'business', name: 'Business', short: 'Business' },
   { id: 'depenses', name: 'Dépenses', short: 'Dépenses' },
+  { id: 'compte', name: 'Compte courant', short: 'Compte' },
   { id: 'investissements', name: 'Investissements', short: 'Invest.' },
   { id: 'competences', name: 'Compétences', short: 'Skills' },
   { id: 'vie-perso', name: 'Vie perso', short: 'Perso' },
@@ -180,22 +181,23 @@ A.line = (pts, opts = {}) => {
 A.evoLabel = (a, mode, cur, last) => {
   const [d, v, b] = a;
   if (mode === 'm') return { v: b, d: '', c: a[3] || '', t: d };
+  if (mode === 's') return { v: A.money(v, false, cur), d: '', c: '', t: last ? 'Aujourd’hui' : A.dayLabel(d) };
   return mode === 'p'
     ? { v: (v >= 0 ? '+' : '−') + Math.abs(v).toFixed(2).replace('.', ',') + ' %', d: 'de plus-value', c: v > 0.004 ? 'pos' : v < -0.004 ? 'neg' : '', t: last ? 'Aujourd’hui' : A.dayLabel(d) }
     : { v: A.money(v, false, cur), d: A.money(v - b, true, cur) + ' · ' + A.pct(b ? (v - b) / b : 0), c: A.cls(v - b), t: last ? 'Aujourd’hui' : A.dayLabel(d) };
 };
 const areaTo = (p, y0) => p + 'L1000,' + y0 + 'L0,' + y0 + 'Z';
 A.evo = (pts, o = {}) => {
-  const n = pts.length, id = 'ev' + (++cvId), pm = o.mode === 'p';
-  const vals = pts.flatMap((p) => pm ? [p.v] : [p.v, p.b]).filter((x) => x != null && isFinite(x));
+  const n = pts.length, id = 'ev' + (++cvId), pm = o.mode === 'p', ps = o.mode === 's';
+  const vals = pts.flatMap((p) => pm || ps ? [p.v] : [p.v, p.b]).filter((x) => x != null && isFinite(x));
   let mn = Math.min(...vals), mx = Math.max(...vals); if (pm) { mn = Math.min(mn, 0); mx = Math.max(mx, 0); }
   const pad = (mx - mn) * 0.14 || Math.abs(mx) * 0.1 || 1; mn -= pad; mx += pad * 0.6;
   const Y = (v) => +(300 - (v - mn) / (mx - mn) * 300).toFixed(1), X = (i) => i * 1000 / (n - 1);
-  const ys = pts.map((p) => Y(p.v)), yb = pm ? null : pts.map((p) => Y(p.b));
+  const ys = pts.map((p) => Y(p.v)), yb = pm || ps ? null : pts.map((p) => Y(p.b));
   const d = smooth(ys.map((y, i) => [X(i), y])), db = yb ? smooth(yb.map((y, i) => [X(i), y])) : '';
   const L = A.evoLabel([pts[n - 1].d, pts[n - 1].v, pts[n - 1].b], o.mode, o.cur, true);
-  const data = JSON.stringify(pts.map((p) => pm ? [p.d, +p.v.toFixed(3)] : [p.d, +p.v.toFixed(2), +p.b.toFixed(2)]));
-  return `<div class="evo" data-mode="${pm ? 'p' : 'v'}" data-cur="${A.esc(o.cur || 'EUR')}" data-pts='${A.esc(data)}'>
+  const data = JSON.stringify(pts.map((p) => pm ? [p.d, +p.v.toFixed(3)] : ps ? [p.d, +p.v.toFixed(2)] : [p.d, +p.v.toFixed(2), +p.b.toFixed(2)]));
+  return `<div class="evo" data-mode="${pm ? 'p' : ps ? 's' : 'v'}" data-cur="${A.esc(o.cur || 'EUR')}" data-pts='${A.esc(data)}'>
     <div class="ev-head"><span class="ev-v">${A.esc(L.v)}</span><span class="ev-d ${L.c}">${A.esc(L.d)}</span><span class="ev-date">${A.esc(L.t)}</span></div>
     <div class="ev-plot"><svg viewBox="0 0 1000 300" preserveAspectRatio="none" aria-hidden="true" data-ys="${ys.join(',')}"${yb ? ` data-yb="${yb.join(',')}"` : ''} data-y0="300">
       <defs><linearGradient id="${id}g" x1="0" y1="0" x2="0" y2="1"><stop offset="0" style="stop-color:var(--accent-line);stop-opacity:.24"/><stop offset="1" style="stop-color:var(--accent-line);stop-opacity:0"/></linearGradient></defs>
@@ -204,7 +206,7 @@ A.evo = (pts, o = {}) => {
       ${db ? `<path class="ev-inv" d="${db}"/>` : ''}
       <path class="ev-line" d="${d}"/>
     </svg><i class="ev-cur"></i><i class="ev-dot"></i><i class="ev-end" style="left:100%;top:${(ys[n - 1] / 3).toFixed(2)}%"></i></div>
-    <div class="ev-x"><span>${A.esc(A.dayLabel(pts[0].d))}</span>${pm ? '' : '<span class="ev-key"><i></i>investi</span>'}<span>Aujourd’hui</span></div>
+    <div class="ev-x"><span>${A.esc(A.dayLabel(pts[0].d))}</span>${pm || ps ? '' : '<span class="ev-key"><i></i>investi</span>'}<span>Aujourd’hui</span></div>
   </div>`;
 };
 /* courbe mois par mois (ou semaine par semaine) : même style que l'évolution, sans grille ni graduations ;

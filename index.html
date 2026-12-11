@@ -425,6 +425,24 @@ section.card:has(.evo.mc)>div:first-child:not(.evo){text-align:center}
 .item.rec.off{opacity:.55}
 .rec-tag{display:block;font:400 12px var(--mono);color:var(--muted);margin-top:2px}
 @media(max-width:600px){.kpis .kpi .v{font-size:clamp(19px,6.2vw,26px)}}
+
+/* COMPTE COURANT */
+.bk-cats{gap:0}
+.bk-cats li{display:block;border-top:1px solid var(--rule);min-height:0}
+.bk-cats li:first-child{border-top:0}
+.bk-cats button{display:grid;grid-template-columns:minmax(96px,140px) 1fr minmax(78px,100px);align-items:center;gap:12px;width:100%;min-height:46px;padding:4px 6px;margin:0 -6px;background:none;border:0;border-radius:8px;color:inherit;font:inherit;text-align:left;cursor:pointer;transition:background-color .15s}
+.bk-cats button:hover{background:var(--soft)}.bk-cats button.on{background:var(--soft)}
+.bk-cats button.on .bk-c{font-weight:600}
+.bk-c{font-size:14px;line-height:1.2}
+.bk-cats .mm-n{display:flex;flex-direction:column;align-items:flex-end;line-height:1.2}.bk-cats .mm-n small{font-size:11px;color:var(--muted)}
+.bk-ops{display:flex;flex-direction:column}
+.bk-op{display:grid;grid-template-columns:52px 1fr auto;align-items:center;gap:12px;min-height:54px;padding:6px 6px;margin:0 -6px;border:0;border-bottom:1px solid var(--rule);border-radius:0;background:none;color:inherit;font:inherit;text-align:left;cursor:pointer;transition:background-color .15s}
+.bk-op:hover{background:var(--soft)}
+.bk-op:last-child{border-bottom:0}
+.bk-d{font:12px var(--mono);color:var(--muted)}
+.bk-n{display:flex;flex-direction:column;gap:2px;min-width:0}.bk-n b{font-weight:600;font-size:15px;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}.bk-n small{font-size:12px;color:var(--muted);white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+.bk-a{font:500 14px var(--mono);white-space:nowrap;font-variant-numeric:tabular-nums}.bk-a.pos{color:var(--gain)}
+.bk-op.move .bk-a{color:var(--muted)}
 </style>
 <script src="stack.js"></script>
 </head>
@@ -448,6 +466,7 @@ section.card:has(.evo.mc)>div:first-child:not(.evo){text-align:center}
 <script src="business.js"></script>
 <script src="trading.js"></script>
 <script src="depenses.js"></script>
+<script src="bank.js"></script>
 <script src="invest.js"></script>
 <script src="import.js"></script>
 <script src="skills.js"></script>
