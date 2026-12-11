@@ -1,11 +1,12 @@
 /* Ma vie — cœur : données, navigation, formulaires, graphiques partagés */
 (() => {
 const A = (window.App = {});
-A.COLS = ['biz', 'ops', 'actions', 'notes', 'ideas', 'expenses', 'wallets', 'trades', 'instruments', 'dividends', 'events', 'skills', 'practice', 'milestones', 'habits', 'days', 'sport', 'goals', 'settings', 'accounts', 'reviews', 'recur', 'bank'];
+A.COLS = ['biz', 'ops', 'actions', 'notes', 'ideas', 'expenses', 'wallets', 'trades', 'instruments', 'dividends', 'events', 'skills', 'practice', 'milestones', 'habits', 'days', 'sport', 'goals', 'settings', 'accounts', 'reviews', 'recur', 'bank', 'push', 'remind', 'nstate'];
 A.MODULES = [
   { id: 'accueil', name: 'Accueil', short: 'Accueil' },
   { id: 'business', name: 'Business', short: 'Business' },
   { id: 'investissements', name: 'Investissements', short: 'Invest.' },
+  { id: 'notifs', name: 'Notifications', short: 'Notifs' },
   { id: 'reglages', name: 'Réglages', short: 'Réglages' }
 ];
 A.views = {}; A.acts = {}; A.changes = {};
