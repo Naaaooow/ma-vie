@@ -41,6 +41,8 @@ function acctState(a, m) {
   return a.type === 'prop' ? { balance: (a.size || 0) + res, res, resM, pay } : { balance: dep - wd + res, res, resM, dep, wd };
 }
 
+/* net du mois d'un business de trading (après impôt), utilisé par les objectifs */
+A.tradingNet = (id, m) => { const b = A.get('biz', id); return b ? month(id, m, cfg(b).tax).net : 0; };
 A.tradingPage = (b) => {
   const id = b.id, c = cfg(b), cur = month(id, S.month, c.tax), archived = b.status === 'archive';
   const st = A.BIZ_STATUS[b.status] || A.BIZ_STATUS.actif, list = accts(id);

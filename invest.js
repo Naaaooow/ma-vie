@@ -116,6 +116,7 @@ const last365 = (x) => x.status === 'paid' && x.date <= A.TODAY && x.date > A.ad
 A.investCurve = () => { const to = disp(), out = []; if (!S.trades.length) return out;
   for (let k = -11; k <= 0; k++) { const m = A.monthAdd(A.TODAY.slice(0, 7), k), end = k === 0 ? A.TODAY : A.addDays(A.monthAdd(m, 1) + '-01', -1); out.push({ m, v: valueAt(S.trades, end, to).v }); }
   return out; };
+A.investedIn = (m) => { const to = disp(); return { v: A.sum(S.trades.filter((t) => (t.date || '').slice(0, 7) === m), (t) => flow(t, to)), cur: to }; };
 A.investSummary = () => { const s = stats(S.trades, disp()); return { ...s, cur: disp(), wallets: S.wallets.length }; };
 
 /* ---------- morceaux d'écran ---------- */
@@ -226,6 +227,7 @@ function overview() {
   }).join('');
   return `${A.status()}${head}${tabs('investissements')}${banners(S.trades)}
   ${kpis(st, divsOf(), to)}
+  ${A.goalsCard ? A.goalsCard(['pf', 'inv']) : ''}
   ${evoCard(S.trades, to, 'Évolution globale')}
   ${heatCards(S.trades, to)}
   <div class="row">

@@ -457,6 +457,16 @@ select.mini{display:inline-block;width:auto;min-height:0;height:auto;padding:1px
 .tg i::after{content:'';position:absolute;top:3px;left:3px;width:20px;height:20px;border-radius:50%;background:var(--muted);transition:transform .22s cubic-bezier(.2,.8,.2,1),background-color .2s}
 .tg input:checked+i{background:var(--accent);border-color:var(--accent)}.tg input:checked+i::after{transform:translateX(18px);background:var(--on-accent)}
 .tg input:focus-visible+i{outline:2px solid var(--focus);outline-offset:2px}
+
+/* OBJECTIFS */
+.goals-card .bud-t{align-items:center}
+.goals-card .bud-c{min-width:0}
+.goal-b{display:flex;flex-wrap:wrap;justify-content:space-between;align-items:baseline;gap:2px 12px}
+.goal-b .bud-l{text-align:right}
+.bud-bar{position:relative}
+.goals-card .bud-bar{overflow:visible}
+.bud-bar .pace{position:absolute;top:-3px;bottom:-3px;width:2px;margin-left:-1px;border-radius:1px;background:var(--ink);opacity:.55}
+.bud.done .bud-bar i{background:var(--gain)}.bud.done .bud-l{color:var(--gain)}
 </style>
 <script src="stack.js"></script>
 </head>
@@ -481,6 +491,7 @@ select.mini{display:inline-block;width:auto;min-height:0;height:auto;padding:1px
 <script src="trading.js"></script>
 <script src="invest.js"></script>
 <script src="import.js"></script>
+<script src="goals.js"></script>
 <script src="notifs.js"></script>
 <script src="home.js"></script>
 <script src="settings.js"></script>
