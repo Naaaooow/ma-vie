@@ -1,7 +1,7 @@
 /* Ma vie — cœur : données, navigation, formulaires, graphiques partagés */
 (() => {
 const A = (window.App = {});
-A.COLS = ['biz', 'ops', 'actions', 'notes', 'ideas', 'expenses', 'wallets', 'trades', 'instruments', 'dividends', 'events', 'skills', 'practice', 'milestones', 'habits', 'days', 'sport', 'goals', 'settings', 'accounts', 'reviews', 'recur', 'bank', 'push', 'remind', 'nstate'];
+A.COLS = ['biz', 'ops', 'actions', 'notes', 'ideas', 'expenses', 'wallets', 'trades', 'instruments', 'dividends', 'events', 'skills', 'practice', 'milestones', 'habits', 'days', 'sport', 'goals', 'settings', 'accounts', 'reviews', 'recur', 'bank', 'push', 'remind', 'nstate', 'items'];
 A.MODULES = [
   { id: 'accueil', name: 'Accueil', short: 'Accueil' },
   { id: 'business', name: 'Business', short: 'Business' },
@@ -414,7 +414,15 @@ const themeBtn = document.getElementById('themeBtn');
 const isDark = () => (document.documentElement.dataset.theme || (matchMedia('(prefers-color-scheme: dark)').matches ? 'dark' : 'light')) === 'dark';
 const applyTheme = (t) => { if (t) document.documentElement.dataset.theme = t; themeBtn.textContent = isDark() ? 'Mode clair' : 'Mode sombre'; };
 try { applyTheme(localStorage.getItem('theme')); } catch (e) { applyTheme(null); }
-themeBtn.addEventListener('click', () => { const t = isDark() ? 'light' : 'dark'; A.smooth(() => applyTheme(t)); try { localStorage.setItem('theme', t); } catch (e) {} });
+/* thèmes : couleurs, police et formes ; choisis sur chaque appareil, comme le mode clair ou sombre */
+A.LOOKS = [["", "Néon", "Noir profond et vert acide, le thème d’origine"], ["encre", "Encre", "Bleu électrique, titres à empattements"], ["terre", "Terre cuite", "Brun chaud et terracotta, police humaniste"], ["foret", "Forêt", "Vert mousse, formes arrondies"], ["mono", "Monochrome", "Noir et blanc, angles droits"], ["terminal", "Terminal", "Ambre sur noir, tout en chasse fixe"], ["lavande", "Lavande", "Lilas doux, boutons en pastille"], ["ocean", "Océan", "Sarcelle profonde, police géométrique"], ["rose", "Rose", "Rose vif, titres façon magazine"], ["gazette", "Gazette", "Journal : tout en empattements, filets et encre rouge"], ["aurore", "Aurore", "Nuit indigo, dégradé du violet à l’orangé"]];
+const barColor = () => requestAnimationFrame(() => { const el = document.querySelector('.side') || document.body; const col = getComputedStyle(el).backgroundColor; document.querySelectorAll('meta[name=theme-color]').forEach((m) => m.setAttribute('content', col)); });
+const applyLook = (l) => { const r = document.documentElement; if (l && A.LOOKS.some((x) => x[0] === l)) r.dataset.look = l; else delete r.dataset.look; };
+try { applyLook(localStorage.getItem('look') || ''); } catch (e) {}
+A.look = () => document.documentElement.dataset.look || '';
+A.setLook = (l) => { A.smooth(() => { applyLook(l); A.render(); }); try { localStorage.setItem('look', l || ''); } catch (e) {} setTimeout(barColor, 60); };
+if (A.look()) setTimeout(barColor, 0);
+themeBtn.addEventListener('click', () => { const t = isDark() ? 'light' : 'dark'; A.smooth(() => applyTheme(t)); try { localStorage.setItem('theme', t); } catch (e) {} setTimeout(barColor, 60); });
 
 A.start = () => { A.render(); connect(); };
 })();

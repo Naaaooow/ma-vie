@@ -68,6 +68,7 @@ function notes(bizId, title, empty) {
     ${n.length ? `<div class="list" style="gap:8px">${n.map((x) => `<div style="display:flex;gap:8px;align-items:flex-start"><div class="note" style="flex:1">${esc(x.text)}</div><button class="btn ghost sm" type="button" data-act="note-del" data-id="${esc(x.id)}">Supprimer</button></div>`).join('')}</div>` : `<p class="lbl">${empty || 'Tes leçons, idées et règles à retenir pour ce business'}</p>`}</section>`;
 }
 A.BIZ_STATUS = STATUS; A.bizChips = chips; A.bizActions = actions; A.bizNotes = notes;
+A.bizParts = { heroNums: (ops) => heroNums(ops), kpis: (ops) => kpis(ops), chart: (ops) => chart(ops), journal: (ops) => journal(ops), gerer: (b, ops) => gerer(b, ops), bizSw: (id) => bizSw(id), totals: (ops, m) => totals(ops, m) };
 function ideas() {
   const cards = S.ideas.slice().sort((a, b) => (a.created || '').localeCompare(b.created || '')).map((i) => {
     const c = Math.max(0, Math.min(2, i.certainty ?? 0));
@@ -105,6 +106,7 @@ function page(id) {
   if (!b) return `${A.status()}<div class="empty"><h2 class="h">Ce business n’existe plus</h2><a class="btn" href="#business">Revenir aux business</a></div>`;
   A.pageTitle = b.name;
   if (b.tpl === 'trading' && A.tradingPage) return A.tradingPage(b);
+  if (b.tpl && A.TPLS && A.TPLS[b.tpl]) return A.TPLS[b.tpl].page(b);
   const st = STATUS[b.status] || STATUS.actif, ops = S.ops.filter((o) => o.biz === id), archived = b.status === 'archive';
   return `${A.status()}
   ${A.hero({ back: ['business', 'Business'], title: esc(b.name), sw: bizSw(id), sub: esc(st[0]), nav: A.monthNav(''), ...heroNums(ops),
@@ -114,8 +116,12 @@ function page(id) {
   ${kpis(ops)}
   <div class="row">${chart(ops)}${actions(id)}</div>
   ${journal(ops)}${notes(id)}
-  <section class="card" id="gerer" tabindex="-1"><div><h2 class="h">Gérer ce business</h2><p class="lbl" style="margin-top:4px">Créé le ${esc(A.dayLabel((b.created || '').slice(0, 10)))} · ${ops.length} opération${ops.length > 1 ? 's' : ''}</p></div>
-    <div class="bar"><button class="btn" type="button" data-act="biz-edit" data-id="${esc(id)}">Renommer ou changer le statut</button><button class="btn" type="button" data-act="biz-archive" data-id="${esc(id)}">${archived ? 'Réactiver' : 'Archiver'}</button><button class="btn ghost" type="button" data-act="biz-del" data-id="${esc(id)}" style="color:var(--loss)">Supprimer</button></div></section>`;
+  ${gerer(b, ops)}`;
+}
+function gerer(b, ops) {
+  const id = b.id, archived = b.status === 'archive';
+  return `<section class="card" id="gerer" tabindex="-1"><div><h2 class="h">Gérer ce business</h2><p class="lbl" style="margin-top:4px">Créé le ${esc(A.dayLabel((b.created || '').slice(0, 10)))} · ${ops.length} opération${ops.length > 1 ? 's' : ''}</p></div>
+    <div class="bar"><button class="btn" type="button" data-act="biz-edit" data-id="${esc(id)}">Renommer, statut ou modèle</button><button class="btn" type="button" data-act="biz-archive" data-id="${esc(id)}">${archived ? 'Réactiver' : 'Archiver'}</button><button class="btn ghost" type="button" data-act="biz-del" data-id="${esc(id)}" style="color:var(--loss)">Supprimer</button></div></section>`;
 }
 
 /* ---------- formulaires ---------- */
@@ -134,9 +140,9 @@ function formOp(op, kind) {
   ${A.field('Durée (heures)', `<input name="hours" inputmode="decimal" value="${esc(A.dec(o.hours))}" placeholder="Ex. 1,5">`, ' id="hWrap"')}
   ${A.field('Note', `<input name="note" value="${esc(o.note || '')}" placeholder="Facultatif" maxlength="300">`)}`, (f) => {
     if (!f.date) return 'Choisis une date.';
-    const data = { kind: f.kind, date: f.date, biz: f.biz, label: f.label.trim(), note: f.note.trim(), created: o.created || A.now() };
-    if (f.kind === 'time') { const h = A.num(f.hours); if (!(h > 0)) return 'Indique une durée en heures, par exemple 1,5.'; data.hours = Math.round(h * 100) / 100; }
-    else { const a = A.num(f.amount); if (!(a > 0)) return 'Indique un montant positif. Choisis « Sortie » pour une perte ou un frais.'; data.amount = Math.round(a * 100) / 100; }
+    const data = { ...(op ? A.strip(op) : {}), kind: f.kind, date: f.date, biz: f.biz, label: f.label.trim(), note: f.note.trim(), created: o.created || A.now() };
+    if (f.kind === 'time') { const h = A.num(f.hours); if (!(h > 0)) return 'Indique une durée en heures, par exemple 1,5.'; data.hours = Math.round(h * 100) / 100; delete data.amount; }
+    else { const a = A.num(f.amount); if (!(a > 0)) return 'Indique un montant positif. Choisis « Sortie » pour une perte ou un frais.'; data.amount = Math.round(a * 100) / 100; delete data.hours; }
     A.put('ops', op ? op.id : A.uid(), data);
     if (!op) A.toast('Opération ajoutée');
   }, op ? 'Enregistrer' : 'Ajouter');
@@ -146,20 +152,24 @@ function formBiz(b) {
   const s = (b && b.status) || 'actif';
   A.open(b ? 'Modifier le business' : 'Nouveau business', `
   ${A.field('Nom', `<input name="name" value="${esc(b ? b.name : '')}" placeholder="Ex. Trading" maxlength="60" required>`)}
-  <div class="two">${A.field('Statut', `<select name="status">${A.options(Object.entries(STATUS).map(([k, v]) => [k, v[0]]), s)}</select>`)}${A.field('Modèle de page', `<select name="tpl">${A.options([['', 'Générique'], ['trading', 'Trading']], (b && b.tpl) || '')}</select>`)}</div>
-  ${b ? '<p class="lbl">« Archivé » le retire des filtres sans effacer ses opérations</p>' : ''}`, (f) => {
+  <div class="two">${A.field('Statut', `<select name="status">${A.options(Object.entries(STATUS).map(([k, v]) => [k, v[0]]), s)}</select>`)}${A.field('Modèle de page', `<select name="tpl" data-on="tpl-pick">${A.options(tplList(), (b && b.tpl) || '')}</select>`)}</div>
+  <p class="lbl tpl-desc" style="margin:0">${esc(tplDesc((b && b.tpl) || ''))}</p>
+  ${b ? '<p class="lbl">« Archivé » le retire des filtres sans effacer ses opérations. Changer de modèle ne supprime rien.</p>' : ''}`, (f) => {
     const name = f.name.trim(); if (!name) return 'Donne un nom à ce business.';
     const id = b ? b.id : A.uid();
     A.put('biz', id, { ...(b ? A.strip(b) : {}), name, status: f.status, tpl: f.tpl || '', created: (b && b.created) || A.now() });
     if (!b) { location.hash = 'biz-' + id; A.toast('Business ajouté'); }
   }, b ? 'Enregistrer' : 'Ajouter');
 }
+const tplList = () => [['', 'Générique'], ['trading', 'Trading']].concat(Object.entries(A.TPLS || {}).map(([k, t]) => [k, t.name]));
+const tplDesc = (k) => k === 'trading' ? 'Comptes, prop firms, charges, plan de risque et revue du mois.' : k && A.TPLS && A.TPLS[k] ? A.TPLS[k].desc : 'Entrées, sorties, temps passé : la base pour n’importe quel business.';
+A.changes['tpl-pick'] = (el, form) => { const p = form.querySelector('.tpl-desc'); if (p) p.textContent = tplDesc(el.value); };
 function formDelBiz(b) {
   const ops = S.ops.filter((o) => o.biz === b.id), acts = S.actions.filter((a) => a.biz === b.id), nts = S.notes.filter((n) => n.biz === b.id);
-  const accs = S.accounts.filter((a) => a.biz === b.id), revs = S.reviews.filter((r) => r.biz === b.id);
-  const parts = [[ops.length, 'opération'], [acts.length, 'action'], [nts.length, 'note'], [accs.length, 'compte']].filter((p) => p[0]).map(([n, w]) => n + ' ' + w + (n > 1 ? 's' : ''));
+  const accs = S.accounts.filter((a) => a.biz === b.id), revs = S.reviews.filter((r) => r.biz === b.id), its = (S.items || []).filter((i) => i.biz === b.id);
+  const parts = [[ops.length, 'opération'], [acts.length, 'action'], [nts.length, 'note'], [accs.length, 'compte'], [its.length, 'fiche']].filter((p) => p[0]).map(([n, w]) => n + ' ' + w + (n > 1 ? 's' : ''));
   A.open('Supprimer « ' + esc(b.name) + ' » ?', `<p style="margin:0">${parts.length ? 'Supprimé avec lui : ' + esc(parts.join(', ')) + '. ' : ''}C’est définitif.</p><p class="lbl">Pour le garder sans le voir dans tes filtres, archive-le plutôt</p>`, () => {
-    A.removeMany([['ops', ops], ['actions', acts], ['notes', nts], ['accounts', accs], ['reviews', revs], ['biz', [b]]]);
+    A.removeMany([['ops', ops], ['actions', acts], ['notes', nts], ['accounts', accs], ['reviews', revs], ['items', its], ['biz', [b]]]);
     location.hash = 'business'; A.toast('« ' + b.name + ' » supprimé');
   }, 'Supprimer définitivement', true);
 }
@@ -193,7 +203,7 @@ A.formAction = formAction; A.formOp = formOp;
 
 Object.assign(A.acts, {
   'op-new': () => formOp(), 'time-new': () => formOp(null, 'time'),
-  'op-edit': (el, id) => A.get('ops', id) && formOp(A.get('ops', id)),
+  'op-edit': (el, id) => { const o = A.get('ops', id); if (!o) return; const it = o.item && A.get('items', o.item); if (it && A.editItem) return A.editItem(it); if (o.form && A.OP_FORMS && A.OP_FORMS[o.form]) return A.OP_FORMS[o.form](o); formOp(o); },
   'op-del': (el, id) => A.remove('ops', id, 'Opération supprimée'),
   'biz-new': () => formBiz(),
   'biz-quick': () => { const nid = A.uid(); A.put('biz', nid, { name: 'Trading', status: 'actif', tpl: 'trading', tax: 30, created: A.now() }); location.hash = 'biz-' + nid; A.toast('Business « Trading » créé'); },

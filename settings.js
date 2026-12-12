@@ -14,6 +14,8 @@ A.views.reglages = () => {
     <section class="card"><h2 class="h">Sur ton iPhone</h2>
       ${standalone() ? '<p style="margin:0">C’est bon : tu utilises déjà l’appli installée</p>' : `<ol class="steps" style="margin:0"><li>Ouvre ce site dans <b>Safari</b>.</li><li>Touche <b>Partager</b> (le carré avec une flèche).</li><li>Choisis <b>Sur l’écran d’accueil</b>, puis <b>Ajouter</b>.</li></ol><p class="lbl">L’icône « Ma vie » s’ouvre ensuite en plein écran, comme une appli.${isIOS ? '' : ' Sur ordinateur, Chrome et Edge proposent aussi « Installer » dans la barre d’adresse.'}</p>`}</section>
   </div>
+  <section class="card"><div><h2 class="h">Thème</h2><p class="lbl" style="margin-top:4px">Couleurs, police et formes de l’appli, sur cet appareil. Le bouton « Mode clair / sombre » en haut marche avec chaque thème.</p></div>
+    <div class="looks">${A.LOOKS.map(([k, n, d]) => `<button type="button" class="look${A.look() === k ? ' on' : ''}" data-act="look-set" data-id="${esc(k)}" data-look-prev="${esc(k || 'neon')}" aria-pressed="${A.look() === k}"><span class="look-p"><span class="look-t">Aa</span><span class="look-v">+1 234 €</span><i></i></span><b>${esc(n)}</b><span class="lbl">${esc(d)}</span>${A.look() === k ? '<span class="on-t">Utilisé en ce moment</span>' : ''}</button>`).join('')}</div></section>
   <section class="card"><div><h2 class="h">Sauvegarde</h2><p class="lbl" style="margin-top:4px">${count} élément${count > 1 ? 's' : ''} enregistrés · ${lastBackup()}</p><p class="lbl" style="margin-top:4px">${isIOS ? 'Sur iPhone, choisis « Enregistrer dans Fichiers » pour la garder dans iCloud Drive.' : 'Le fichier arrive dans tes Téléchargements.'} Une copie par mois suffit.</p></div>
     <div class="bar"><button class="btn" type="button" data-act="export">Télécharger mes données</button><label class="btn" style="cursor:pointer">Importer une sauvegarde<input type="file" accept="application/json,.json" id="importFile" hidden></label></div></section>
   <section class="card"><div><h2 class="h">Modules affichés</h2><p class="lbl">Ce qui apparaît dans le menu. Masquer un module ne supprime rien</p></div>
@@ -61,6 +63,7 @@ async function importData(file) {
 }
 document.addEventListener('change', (e) => { if (e.target.id === 'importFile' && e.target.files[0]) { importData(e.target.files[0]); e.target.value = ''; } });
 Object.assign(A.acts, {
+  'look-set': (el, id) => { A.setLook(id || ''); A.toast('Thème « ' + ((A.LOOKS.find((x) => x[0] === (id || '')) || [])[1] || '') + ' »'); },
   'mod-toggle': (el, id) => { const cur = A.hiddenMods().filter((x) => x !== id); A.put('settings', 'app', { ...A.strip(A.setting('app')), hidden: el.checked ? cur : cur.concat([id]) }); },
   signout: () => A.signOut(),
   export: () => exportData(),
