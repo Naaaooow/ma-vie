@@ -407,7 +407,12 @@ document.addEventListener('click', (e) => { const d = e.target.closest('details.
 document.addEventListener('keydown', (e) => { if (e.key === 'Escape') closeMenus(); });
 A.smooth = (fn) => { if (document.startViewTransition && !A.calm.matches && !document.hidden) document.startViewTransition(fn); else fn(); };
 document.addEventListener('visibilitychange', () => { if (document.visibilityState !== 'visible') return; if (A.refreshPrices) setTimeout(() => A.refreshPrices(false), 1500); });
-window.addEventListener('hashchange', () => { S.ui.limit = null; A.smooth(() => { A.render(); window.scrollTo(0, 0); }); });
+const mainEl = document.getElementById('main');
+mainEl.addEventListener('animationend', (e) => { if (e.target === mainEl) mainEl.classList.remove('enter'); });
+window.addEventListener('hashchange', () => {
+  S.ui.limit = null; A.render(); window.scrollTo(0, 0);
+  if (!A.calm.matches) { mainEl.classList.remove('enter'); void mainEl.offsetWidth; mainEl.classList.add('enter'); }
+});
 
 /* ---------- thème ---------- */
 const themeBtn = document.getElementById('themeBtn');

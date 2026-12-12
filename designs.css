@@ -379,6 +379,7 @@
 :root[data-design=flux] .navlist{position:static;flex-direction:row;gap:2px;background:none;border:0;padding:0;overflow:visible}
 :root[data-design=flux] .navlist .nav,:root[data-design=flux] .side .nav{flex:none;min-height:44px;padding:0 18px;border-radius:999px;font-size:14px;font-weight:600;color:color-mix(in srgb,var(--bg) 72%,var(--ink));background:none}
 :root[data-design=flux] .navlist .nav.on{background:var(--card)!important;color:var(--ink)!important;font-weight:700}
+:root[data-design=flux] .navlist .nav{transition:background-color .2s ease,color .2s ease;-webkit-tap-highlight-color:transparent}
 :root[data-design=flux] .navlist .nav.on::before{display:none}
 :root[data-design=flux] .navlist .nl{display:none}:root[data-design=flux] .navlist .ns{display:inline}
 :root[data-design=flux] .navlist .nav[href="#reglages"]{display:none}
