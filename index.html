@@ -636,7 +636,15 @@ select.mini{display:inline-block;width:auto;min-height:0;height:auto;padding:1px
 .look-p i{position:absolute;right:10px;bottom:12px;width:44px;height:16px;border-radius:8px;background:var(--accent)}
 .look b{font-size:14px;font-weight:600}
 [data-look-prev=aurore] .look-p i{background:linear-gradient(120deg,#6E56F7,#E8577E 55%,#FF9F43)}.look .lbl{font-size:12px;line-height:1.35;color:var(--muted)}.look .on-t{font:11px var(--mono);color:var(--ink2)}
+
+/* choix du design dans Réglages : vraies captures en aperçu */
+.designs{display:grid;grid-template-columns:repeat(auto-fill,minmax(150px,1fr));gap:12px}
+.dsg{display:flex;flex-direction:column;gap:4px;padding:8px 8px 10px;border:1px solid var(--border);border-radius:14px;background:var(--card);color:var(--ink);text-align:left;cursor:pointer;font:inherit}
+.dsg img{display:block;width:100%;height:auto;aspect-ratio:240/420;object-fit:cover;object-position:top;border-radius:9px;border:1px solid var(--border);background:var(--soft);margin-bottom:4px}
+.dsg b{font-size:14px;font-weight:600}.dsg .lbl{font-size:12px;line-height:1.35}.dsg .on-t{font:11px var(--mono);color:var(--ink2)}
+.dsg.on{border-color:var(--ink);box-shadow:0 0 0 1px var(--ink)}
 </style>
+<link rel="stylesheet" href="designs.css">
 <script src="stack.js"></script>
 </head>
 <body>

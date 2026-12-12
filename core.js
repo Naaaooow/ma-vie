@@ -420,6 +420,13 @@ const barColor = () => requestAnimationFrame(() => { const el = document.querySe
 const applyLook = (l) => { const r = document.documentElement; if (l && A.LOOKS.some((x) => x[0] === l)) r.dataset.look = l; else delete r.dataset.look; };
 try { applyLook(localStorage.getItem('look') || ''); } catch (e) {}
 A.look = () => document.documentElement.dataset.look || '';
+/* mises en page : structure de l'appli (menu, en-tête, blocs), indépendante des couleurs */
+A.DESIGNS = [["", "Classique", "Menu à gauche, en-tête centré dans un panneau"], ["editorial", "Éditorial", "Une de journal : grand titre, filets, tout à gauche"], ["dock", "Dock", "Appli de poche : menu en pastille flottante, en-tête en couleur"], ["bento", "Bento", "Mosaïque : l’en-tête en grand carré, chaque chiffre en tuile"], ["console", "Console", "Rail à gauche, l’en-tête reste fixé pendant que tu défiles"], ["brutal", "Brutaliste", "Gros traits noirs, ombres franches, capitales"], ["compact", "Compact", "Dense : en-tête sur une ligne, chiffres en bande"], ["fil", "Fil", "Chronologie : une ligne relie chaque bloc"], ["affiche", "Affiche", "Le chiffre du moment en très grand, sur toute la largeur"], ["ascii", "Terminal", "Chasse fixe, pointillés, crochets et invite de commande"], ["ios", "iOS", "Comme une appli de l’iPhone : grands titres, groupes arrondis"]];
+const applyDesign = (d) => { const r = document.documentElement; if (d && A.DESIGNS.some((x) => x[0] === d)) r.dataset.design = d; else delete r.dataset.design; };
+try { applyDesign(localStorage.getItem('design') || ''); } catch (e) {}
+A.design = () => document.documentElement.dataset.design || '';
+A.setDesign = (d) => { A.smooth(() => { applyDesign(d); A.render(); }); try { localStorage.setItem('design', d || ''); } catch (e) {} setTimeout(barColor, 80); window.scrollTo(0, 0); };
+A.isDark = () => isDark();
 A.setLook = (l) => { A.smooth(() => { applyLook(l); A.render(); }); try { localStorage.setItem('look', l || ''); } catch (e) {} setTimeout(barColor, 60); };
 if (A.look()) setTimeout(barColor, 0);
 themeBtn.addEventListener('click', () => { const t = isDark() ? 'light' : 'dark'; A.smooth(() => applyTheme(t)); try { localStorage.setItem('theme', t); } catch (e) {} setTimeout(barColor, 60); });
