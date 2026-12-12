@@ -1,6 +1,6 @@
 /* Ma vie — service worker : l'appli s'ouvre même sans réseau (données : dernière copie de l'appareil) */
-const CACHE = 'ma-vie-v35';
-const FILES = ['./', 'index.html', 'designs.css', 'stack.js', 'config.js', 'supabase.js', 'vendor/idiomorph/idiomorph.min.js', 'core.js', 'business.js', 'trading.js', 'tpl.js', 'tpl-a.js', 'tpl-b.js', 'invest.js', 'import.js', 'goals.js', 'notifs.js', 'home.js', 'settings.js', 'store.js', 'manifest.webmanifest', 'icon-192.png', 'icon-512.png', 'apple-touch-icon.png', 'favicon.png'];
+const CACHE = 'ma-vie-v36';
+const FILES = ['./', 'index.html', 'designs.css', 'stack.js', 'config.js', 'supabase.js', 'vendor/idiomorph/idiomorph.min.js', 'core.js', 'business.js', 'trading.js', 'tpl.js', 'tpl-a.js', 'tpl-b.js', 'invest.js', 'import.js', 'goals.js', 'flux.js', 'fonts/plus-jakarta-sans.woff2', 'notifs.js', 'home.js', 'settings.js', 'store.js', 'manifest.webmanifest', 'icon-192.png', 'icon-512.png', 'apple-touch-icon.png', 'favicon.png'];
 self.addEventListener('install', (e) => { e.waitUntil(caches.open(CACHE).then((c) => c.addAll(FILES)).then(() => self.skipWaiting())); });
 self.addEventListener('activate', (e) => { e.waitUntil(caches.keys().then((ks) => Promise.all(ks.filter((k) => k !== CACHE).map((k) => caches.delete(k)))).then(() => self.clients.claim())); });
 self.addEventListener('fetch', (e) => {
