@@ -413,6 +413,8 @@ window.addEventListener('hashchange', () => { S.ui.limit = null; A.smooth(() => 
 const themeBtn = document.getElementById('themeBtn');
 const isDark = () => (document.documentElement.dataset.theme || (matchMedia('(prefers-color-scheme: dark)').matches ? 'dark' : 'light')) === 'dark';
 const applyTheme = (t) => { if (t) document.documentElement.dataset.theme = t; themeBtn.textContent = isDark() ? 'Mode clair' : 'Mode sombre'; };
+/* couleurs de nuit gardées par défaut (demandé) : passées une fois en sombre sur chaque appareil ; le bouton Mode clair reste là */
+try { if (localStorage.getItem('night-v') !== '1') { localStorage.setItem('theme', 'dark'); localStorage.setItem('night-v', '1'); } } catch (e) {}
 try { applyTheme(localStorage.getItem('theme')); } catch (e) { applyTheme(null); }
 /* thèmes : couleurs, police et formes ; choisis sur chaque appareil, comme le mode clair ou sombre */
 A.LOOKS = [["", "Néon", "Noir profond et vert acide, le thème d’origine"], ["flux", "Flux", "Gris bleuté et encre, police Plus Jakarta, flux colorés"], ["encre", "Encre", "Bleu électrique, titres à empattements"], ["terre", "Terre cuite", "Brun chaud et terracotta, police humaniste"], ["foret", "Forêt", "Vert mousse, formes arrondies"], ["mono", "Monochrome", "Noir et blanc, angles droits"], ["terminal", "Terminal", "Ambre sur noir, tout en chasse fixe"], ["lavande", "Lavande", "Lilas doux, boutons en pastille"], ["ocean", "Océan", "Sarcelle profonde, police géométrique"], ["rose", "Rose", "Rose vif, titres façon magazine"], ["gazette", "Gazette", "Journal : tout en empattements, filets et encre rouge"], ["aurore", "Aurore", "Nuit indigo, dégradé du violet à l’orangé"]];
