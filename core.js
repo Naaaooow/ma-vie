@@ -367,6 +367,28 @@ const MORPH = { morphStyle: 'innerHTML', ignoreActiveValue: true, callbacks: {
   afterNodeAdded: (n) => { if (n.nodeType === 1 && n.matches('tr,.item,.kpi,.card,.chip')) n.classList.add('fresh'); }
 } };
 const paint = (el, html, same) => { if (same && window.Idiomorph) { try { Idiomorph.morph(el, html, MORPH); return; } catch (e) { console.error(e); } } el.innerHTML = html; };
+/* chiffres qui défilent jusqu'à leur valeur quand une page arrive (en-tête et tuiles) ; s'arrête net si l'écran change entre-temps */
+let enterT = 0; const NFD = {};
+const fmtNum = (v, d) => (NFD[d] = NFD[d] || new Intl.NumberFormat('fr-FR', { minimumFractionDigits: d, maximumFractionDigits: d })).format(v);
+A.countUp = (root) => {
+  root.querySelectorAll('.ph-v, .kpi .v').forEach((el, i) => {
+    if (i > 8) return;
+    const w = document.createTreeWalker(el, NodeFilter.SHOW_TEXT); let node;
+    while ((node = w.nextNode())) if (/\d/.test(node.nodeValue)) break;
+    if (!node) return;
+    const txt = node.nodeValue, m = txt.match(/\d[\d\u202f\u00a0 ]*(?:,\d+)?/); if (!m) return;
+    const raw = m[0].trim(), dec = (raw.split(',')[1] || '').length, target = parseFloat(raw.replace(/[\u202f\u00a0 ]/g, '').replace(',', '.'));
+    if (!isFinite(target) || target === 0) return;
+    const pre = txt.slice(0, m.index), post = txt.slice(m.index + raw.length), t0 = performance.now(), dur = 750; let last = null;
+    const step = (now) => {
+      if (last !== null && node.nodeValue !== last) return;
+      const k = Math.min(1, (now - t0) / dur), e = 1 - Math.pow(1 - k, 3);
+      last = k < 1 ? pre + fmtNum(target * e, dec) + post : txt; node.nodeValue = last;
+      if (k < 1) requestAnimationFrame(step);
+    };
+    node.nodeValue = last = pre + fmtNum(0, dec) + post; requestAnimationFrame(step);
+  });
+};
 A.render = () => {
   const rt = A.route();
   const nav = document.getElementById('nav'), sl = nav.scrollLeft;
@@ -385,6 +407,7 @@ A.render = () => {
   catch (e) { console.error(e); html = '<p class="banner">Cet écran a rencontré un problème d’affichage. Tes données ne sont pas touchées.</p>'; }
   paint(main, html, same);
   try { A.afterPaint && A.afterPaint(); } catch (e) { console.error(e); }
+  if (!same && !A.calm.matches) { main.classList.remove('enter'); void main.offsetWidth; main.classList.add('enter'); clearTimeout(enterT); enterT = setTimeout(() => main.classList.remove('enter'), 1000); A.countUp(main); }
   if (!same) { main.querySelectorAll('.fresh').forEach((n) => n.classList.remove('fresh')); main.querySelectorAll('.scroll.end').forEach((e) => (e.scrollLeft = e.scrollWidth)); window.scrollTo(0, y); }
   lastKey = key;
   const m = A.MODULES.find((x) => x.id === rt.mod);
@@ -407,12 +430,7 @@ document.addEventListener('click', (e) => { const d = e.target.closest('details.
 document.addEventListener('keydown', (e) => { if (e.key === 'Escape') closeMenus(); });
 A.smooth = (fn) => { if (document.startViewTransition && !A.calm.matches && !document.hidden) document.startViewTransition(fn); else fn(); };
 document.addEventListener('visibilitychange', () => { if (document.visibilityState !== 'visible') return; if (A.refreshPrices) setTimeout(() => A.refreshPrices(false), 1500); });
-const mainEl = document.getElementById('main');
-mainEl.addEventListener('animationend', (e) => { if (e.target === mainEl) mainEl.classList.remove('enter'); });
-window.addEventListener('hashchange', () => {
-  S.ui.limit = null; A.render(); window.scrollTo(0, 0);
-  if (!A.calm.matches) { mainEl.classList.remove('enter'); void mainEl.offsetWidth; mainEl.classList.add('enter'); }
-});
+window.addEventListener('hashchange', () => { S.ui.limit = null; A.render(); window.scrollTo(0, 0); });
 
 /* ---------- thème ---------- */
 const themeBtn = document.getElementById('themeBtn');
