@@ -1,5 +1,5 @@
 /* Ma vie — « Où va l'argent » : le flux du mois, des business jusqu'au portefeuille.
-   Étage 1 : d'où vient l'argent (chaque business, les ventes, ton argent hors business).
+   Étage 1 : d'où vient l'argent (chaque business, les ventes ; ce qu'ils ne couvrent pas compte comme une perte).
    Étage 2 : le total du mois. Étage 3 : sorties, investi, gardé. Étage 4 : où l'investi est placé. */
 (() => {
 const A = window.App, S = A.S, esc = A.esc;
@@ -15,7 +15,8 @@ A.moneyFlow = (m) => {
   const buy = lines.filter((x) => x.v > 0.5), sold = -A.sum(lines.filter((x) => x.v < -0.5), (x) => x.v);
   if (sold > 0.5) src.push({ name: 'Ventes', v: sold, c: 'var(--fx-sell)' });
   const inv = A.sum(buy, (x) => x.v), inn = A.sum(src, (x) => x.v), need = out + inv;
-  if (need > inn + 0.5) src.push({ name: 'Hors business', v: need - inn, c: 'var(--fx-out)' });
+  /* ce que les business n'ont pas couvert ce mois-ci compte comme une perte (demandé) */
+  if (need > inn + 0.5) src.push({ name: 'Perte', v: need - inn, c: 'var(--loss)', loss: true });
   const total = Math.max(inn, need), dst = [];
   if (out > 0.5) dst.push({ k: 'out', name: 'Sorties', v: out, c: 'var(--fx-ch)' });
   if (inv > 0.5) dst.push({ k: 'inv', name: 'Investi', v: inv, c: 'var(--fx-inv)' });
