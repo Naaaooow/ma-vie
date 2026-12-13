@@ -43,21 +43,17 @@ const rib = (a0, b0, y0, a1, b1, y1, c, op, v) => {
   return `<path d="${d}" fill="none" style="stroke:${c}" stroke-opacity=".8" stroke-width="1.1" vector-effect="non-scaling-stroke"></path>`;
 };
 const bar = (x, y, w, h, c) => `<rect x="${x.toFixed(2)}" y="${y}" width="${Math.max(0.4, w).toFixed(2)}" height="${h}" rx="0.8" ry="3" style="fill:${c}"></rect>`;
-/* étiquette : à gauche du bloc, ou alignée sur sa fin ; coupée proprement si le bloc est étroit */
-const label = (it, top, end, edge, key) => {
-  const room = Math.min(100, Math.max(it.w + G * 0.8, edge ? 24 : 0)), pos = end ? `right:${(100 - it.x - it.w).toFixed(2)}%;text-align:right` : `left:${it.x.toFixed(2)}%`;
-  return `<div class="fx-l"${key ? ` data-fx="${key}"` : ''} style="${pos};top:${top}px;max-width:${room.toFixed(2)}%" title="${esc(it.name)} : ${esc(A.money(it.v))}"><b>${esc(it.name)}</b><span>${A.money(it.v)}</span></div>`;
-};
-/* nom écrit en petit dans sa case ; s'il n'y tient pas, il part dans la légende du bas */
+/* nom écrit en petit dans sa case ; s'il n'y tient pas, il est masqué et on le retrouve en touchant la case */
 const euros = (v) => Math.round(v).toLocaleString('fr-FR') + ' €';
 const onFlux = (it, top, key) => `<div class="fx-l fx-on" data-fx="${key}" style="left:${it.x.toFixed(2)}%;width:${it.w.toFixed(2)}%;top:${top}px" title="${esc(it.name)} : ${esc(A.money(it.v))}"><b>${esc(it.name)}</b> <span>${euros(it.v)}</span></div>`;
 
 /* zone à toucher sur chaque bloc (au moins 28 px de haut) : affiche son nom, son montant et sa part */
 const hit = (it, y, h, total, what) => `<button type="button" class="fx-hit" data-act="fx-tip" data-tip="${esc(it.name + ' · ' + A.money(it.v) + ' · ' + Math.round(it.v / total * 100) + ' % ' + what)}" aria-label="${esc(it.name + ' : ' + A.money(it.v))}" style="${it.x + it.w > 90 ? `right:${Math.max(0, 100 - it.x - it.w).toFixed(2)}%` : `left:${it.x.toFixed(2)}%`};width:${it.w.toFixed(2)}%;top:${y + h / 2 - 14}px"></button>`;
-/* un nom qui ne tient pas dans sa place est simplement masqué : on le retrouve en touchant le bloc */
+/* dans une case étroite : on enlève d'abord le montant, puis le nom s'il ne tient toujours pas ; on retrouve tout en touchant la case */
 A.fxFit = () => document.querySelectorAll('.card.fx .fx-c [data-fx]').forEach((l) => {
-  l.hidden = false;
-  l.hidden = l.classList.contains('fx-on') ? l.scrollWidth > l.clientWidth + 1 : [...l.children].some((c) => c.scrollWidth > c.clientWidth + 1);
+  const amt = l.querySelector('span'); l.hidden = false; if (amt) amt.hidden = false;
+  if (amt && l.scrollWidth > l.clientWidth + 1) amt.hidden = true;
+  l.hidden = l.scrollWidth > l.clientWidth + 1;
 });
 let tipT = 0;
 A.acts['fx-tip'] = (el) => {
@@ -82,12 +78,13 @@ A.fluxCard = (m) => {
   if (f.total < 1) return `<section class="card fx">${head}<p class="lbl" style="margin:0">Rien n’a encore bougé en ${esc(month)}. Dès qu’une opération ou un achat est noté, le flux s’affiche ici.</p></section>`;
   const deep = f.inv > 0.5 && f.pl.length > 0;
   const src = place(f.src, f.total), dst = place(f.dst, f.total), pl0 = deep ? place(f.pl, f.inv) : [];
-  const top = 44, y1 = top, ym = top + 72, y3 = top + 172, y4 = top + 322, H = deep ? y4 + 24 : y3 + 24;
+  /* d'où vient l'argent : des cases avec le nom écrit dedans, comme les étages du bas */
+  const y1 = 6, ym = y1 + 80, y3 = ym + 100, y4 = y3 + 150, H = deep ? y4 + 24 : y3 + 24;
   const midD = (() => { let x = 1; const k = 98 / f.total; return f.dst.map((d) => { const r = { x, w: d.v * k }; x += r.w; return r; }); })();
   let svg = '', lab = '';
   /* étage 1 → total */
   let mx = 1; const km = 98 / f.total; UNIT = Math.max(f.total / 70, 0.01);
-  src.forEach((s) => { const w = s.v * km; svg += rib(s.x, s.x + s.w, y1 + 12, mx, mx + w, ym, s.c, 0, s.v); mx += w; });
+  src.forEach((s) => { const w = s.v * km; svg += rib(s.x, s.x + s.w, y1 + 20, mx, mx + w, ym, s.c, 0, s.v); mx += w; });
   /* total → sorties, investi, gardé */
   dst.forEach((d, j) => { svg += rib(midD[j].x, midD[j].x + midD[j].w, ym + 26, d.x, d.x + d.w, y3, d.c, 0, d.v); });
   /* investi → lignes du portefeuille */
@@ -96,7 +93,7 @@ A.fluxCard = (m) => {
     pl = pl0; let a = inv.x; const ki = inv.w / f.inv;
     pl.forEach((p) => { const w = p.v * ki; svg += rib(a, a + w, y3 + 20, p.x, p.x + p.w, y4, p.c, 0, p.v); a += w; });
   }
-  src.forEach((s, i) => { svg += bar(s.x, y1, s.w, 12, s.c); lab += label(s, top - 40, i === src.length - 1 && i > 0, false, 's' + i) + hit(s, y1, 12, f.total, 'de l’argent ' + ofP); });
+  src.forEach((s, i) => { svg += bar(s.x, y1, s.w, 20, s.c); lab += onFlux(s, y1, 's' + i) + hit(s, y1, 20, f.total, 'de l’argent ' + ofP); });
   svg += bar(1, ym, 98, 26, 'var(--ink)');
   lab += `<div class="fx-mid" style="top:${ym}px">Argent ${ofP} · ${A.money(f.total)}</div>`;
   /* sorties, investi, gardé : des cases comme en bas, le nom écrit dedans s'il tient, sinon on touche la case */
