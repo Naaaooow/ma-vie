@@ -58,3 +58,19 @@
 
 /* en-tête aligné à gauche : le menu du titre s'ouvre sous le titre, aligné à gauche */
 :root:is([data-design=flux],[data-design=verre]) .ph details.sw>.menu{left:0;right:auto;transform:none}
+
+/* Rangées de cartes. Téléphone et fenêtre étroite : empilées, chaque carte à sa hauteur (les tailles côte à côte écrites sur les cartes sont ignorées). */
+:root:is([data-design=flux],[data-design=verre]) main>.row>*,:root:is([data-design=flux],[data-design=verre]) main>.row.duo>.stack>*{flex:0 0 auto!important}
+.duo>.stack{display:contents}
+:root:is([data-design=flux],[data-design=verre]) main>.row.duo{gap:inherit}
+/* PC : l'appli prend la largeur de l'écran, les cartes vont par deux */
+@media(min-width:960px){
+ :root:is([data-design=flux],[data-design=verre]) main{max-width:1240px;padding-left:32px;padding-right:32px}
+ :root:is([data-design=flux],[data-design=verre]) main>.row{flex-direction:row;flex-wrap:wrap;gap:18px}
+ :root:is([data-design=flux],[data-design=verre]) main>.row>*{flex:1 1 320px!important;min-width:0}
+ :root:is([data-design=flux],[data-design=verre]) main>.row.duo{flex-wrap:nowrap}
+ :root:is([data-design=flux],[data-design=verre]) main>.row.duo>:first-child{flex:2 1 0!important}
+ :root:is([data-design=flux],[data-design=verre]) main>.row.duo>.stack{display:flex;flex-direction:column;gap:18px;flex:1 1 0!important;min-width:0}
+ :root:is([data-design=flux],[data-design=verre]) main>.row.duo>.stack>*{flex:1 1 auto!important}
+ :root:is([data-design=flux],[data-design=verre]) .duo .btiles{grid-auto-flow:row;grid-auto-columns:auto;grid-template-columns:1fr;grid-auto-rows:minmax(118px,1fr);overflow:visible}
+}
