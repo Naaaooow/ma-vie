@@ -235,8 +235,9 @@ A.refreshPrices = async (manual) => {
   finally { pricing = false; }
 };
 /* cours d'un seul titre, tout de suite (après avoir indiqué son ISIN) */
-const findPrice = async (k) => {
+const findPrice = async (k, quiet) => {
   if (!A.callFn || S.offline) return;
+  if (quiet) { try { await A.callFn('prix', { only: k }); } catch (e) { /* la mise à jour du soir s'en chargera */ } return; }
   A.toast('Recherche du cours…');
   try {
     const { data, error } = await A.callFn('prix', { only: k }); if (error) throw error;
@@ -422,10 +423,14 @@ function formTrade(t, walletId) {
     const ex = inst(ticker), d = ex ? A.strip(ex) : { ticker, history: [] };
     const nd = { ...d, ticker, name: f.name.trim() || d.name || ticker, currency: f.currency, sector: f.sector.trim() || d.sector || '', country: f.country.trim() || d.country || '' };
     if (isIsin(ticker) && !nd.isin) nd.isin = ticker;
-    if (nd.price == null || !nd.priceDate || nd.priceDate <= f.date) { nd.price = price; nd.priceDate = f.date; nd.history = addHist(nd.history, f.date, price); }
-    A.put('instruments', ticker, nd);
+    /* cours suivi automatiquement : le prix d'achat ne remplace pas le cours de marché, et la fiche n'est réécrite que si ses infos changent */
+    const auto = !!(ex && ex.source);
+    if (!auto && (nd.price == null || !nd.priceDate || nd.priceDate <= f.date)) { nd.price = price; nd.priceDate = f.date; nd.history = addHist(nd.history, f.date, price); }
+    if (!ex || ['name', 'currency', 'sector', 'country', 'isin', 'price', 'priceDate'].some((x) => (nd[x] ?? '') !== (ex[x] ?? ''))) A.put('instruments', ticker, nd);
     if (!t) A.toast((f.side === 'sell' ? 'Vente' : 'Achat') + ' ajouté');
     if (!ex && isIsin(ticker)) setTimeout(() => findPrice(ticker), 600);
+    /* achat plus ancien que l'historique des cours : on récupère les clôtures passées pour que la courbe suive le marché */
+    else if (auto && A.get('wallets', f.wallet)?.type !== 'Crypto') { const h0 = (ex.history || [])[0]; if (!h0 || f.date < h0[0]) setTimeout(() => findPrice(ticker, true), 600); }
   }, t ? 'Enregistrer' : 'Ajouter');
 }
 const addHist = (h, d, p) => (h || []).filter((x) => x[0] !== d).concat([[d, p]]).sort((a, b) => a[0].localeCompare(b[0])).slice(-400);
