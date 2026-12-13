@@ -24,8 +24,8 @@ A.moneyFlow = (m) => {
   if (out > 0.5) dst.push({ k: 'out', name: 'Perte', v: out, c: 'light-dark(#DC2626,#F87171)' });
   if (inv > 0.5) dst.push({ k: 'inv', name: 'Investi', v: inv, c: 'var(--fx-inv)' });
   if (inn - need > 0.5) dst.push({ k: 'keep', name: 'Gardé', v: inn - need, c: 'var(--fx-keep)' });
-  let pl = buy.map((x) => ({ name: x.name, v: x.v }));
-  if (pl.length > 5) pl = pl.slice(0, 4).concat([{ name: 'Autres', v: A.sum(pl.slice(4), (x) => x.v) }]);
+  let pl = buy.map((x) => ({ name: x.name, v: x.v, now: x.now ?? x.v }));
+  if (pl.length > 5) pl = pl.slice(0, 4).concat([{ name: 'Autres', v: A.sum(pl.slice(4), (x) => x.v), now: A.sum(pl.slice(4), (x) => x.now) }]);
   pl = pl.map((x, i) => ({ ...x, c: CLS[x.name] ? `light-dark(${CLS[x.name][0]},${CLS[x.name][1]})` : `var(--fx-p${i + 1})` }));
   return { src, dst, pl, total, inv };
 };
@@ -45,10 +45,11 @@ const rib = (a0, b0, y0, a1, b1, y1, c, op, v) => {
 const bar = (x, y, w, h, c) => `<rect x="${x.toFixed(2)}" y="${y}" width="${Math.max(0.4, w).toFixed(2)}" height="${h}" rx="0.8" ry="3" style="fill:${c}"></rect>`;
 /* nom écrit en petit dans sa case ; s'il n'y tient pas, il est masqué et on le retrouve en touchant la case */
 const euros = (v) => Math.round(v).toLocaleString('fr-FR') + ' €';
-const onFlux = (it, top, key) => `<div class="fx-l fx-on" data-fx="${key}" style="left:${it.x.toFixed(2)}%;width:${it.w.toFixed(2)}%;top:${top}px" title="${esc(it.name)} : ${esc(A.money(it.v))}"><b>${esc(it.name)}</b> <span>${euros(it.v)}</span></div>`;
+const onFlux = (it, top, key, amt) => `<div class="fx-l fx-on" data-fx="${key}" style="left:${it.x.toFixed(2)}%;width:${it.w.toFixed(2)}%;top:${top}px" title="${esc(it.name)} : ${esc(A.money(it.v))}"><b>${esc(it.name)}</b> <span>${amt || euros(it.v)}</span></div>`;
+const pctTxt = (r) => (r >= 0 ? '+' : '−') + Math.abs(r * 100).toFixed(1).replace('.', ',') + ' %';
 
 /* zone à toucher sur chaque bloc (au moins 28 px de haut) : affiche son nom, son montant et sa part */
-const hit = (it, y, h, total, what) => `<button type="button" class="fx-hit" data-act="fx-tip" data-tip="${esc(it.name + ' · ' + A.money(it.v) + ' · ' + Math.round(it.v / total * 100) + ' % ' + what)}" aria-label="${esc(it.name + ' : ' + A.money(it.v))}" style="${it.x + it.w > 90 ? `right:${Math.max(0, 100 - it.x - it.w).toFixed(2)}%` : `left:${it.x.toFixed(2)}%`};width:${it.w.toFixed(2)}%;top:${y + h / 2 - 14}px"></button>`;
+const hit = (it, y, h, total, what, tip) => `<button type="button" class="fx-hit" data-act="fx-tip" data-tip="${esc(tip || it.name + ' · ' + A.money(it.v) + ' · ' + Math.round(it.v / total * 100) + ' % ' + what)}" aria-label="${esc(it.name + ' : ' + A.money(it.v))}" style="${it.x + it.w > 90 ? `right:${Math.max(0, 100 - it.x - it.w).toFixed(2)}%` : `left:${it.x.toFixed(2)}%`};width:${it.w.toFixed(2)}%;top:${y + h / 2 - 14}px"></button>`;
 /* dans une case étroite : on enlève d'abord le montant, puis le nom s'il ne tient toujours pas ; on retrouve tout en touchant la case */
 A.fxFit = () => document.querySelectorAll('.card.fx .fx-c [data-fx]').forEach((l) => {
   const amt = l.querySelector('span'); l.hidden = false; if (amt) amt.hidden = false;
@@ -109,8 +110,10 @@ A.fluxCard = (m) => {
   lab += `<div class="fx-mid" style="top:${ym}px">Argent ${ofP} · ${A.money(f.total)}</div>`;
   /* sorties, investi, gardé : des cases comme en bas, le nom écrit dedans s'il tient, sinon on touche la case */
   dst.forEach((d, j) => { svg += bar(d.x, y3, d.w, 20, d.c); lab += onFlux(d, y3, 'd' + j) + hit(d, y3, 20, f.total, 'de l’argent ' + ofP); });
-  pl.forEach((p, i) => { svg += bar(p.x, y4, p.w, 20, p.c); lab += onFlux(p, y4, 'p' + i) + hit(p, y4, 20, f.inv, 'de l’investi'); });
-  const aria = `Flux de ${month} : ` + f.src.map((s) => `${s.name} ${A.money(s.v)}`).join(', ') + ` ; vers ` + f.dst.map((d) => `${d.name} ${A.money(d.v)}`).join(', ') + (deep ? ` ; investi dans ` + f.pl.map((p) => `${p.name} ${A.money(p.v)}`).join(', ') : '');
+  /* en bas : ce que valent aujourd'hui les achats de la période (valeur latente), avec le gain ou la perte */
+  pl.forEach((p, i) => { const r = p.v > 0.5 ? p.now / p.v - 1 : 0; svg += bar(p.x, y4, p.w, 20, p.c);
+    lab += onFlux(p, y4, 'p' + i, `${euros(p.now)} · ${pctTxt(r)}`) + hit(p, y4, 20, f.inv, '', `${p.name} · vaut ${A.money(p.now)} aujourd’hui · acheté ${A.money(p.v)} (${pctTxt(r)})`); });
+  const aria = `Flux de ${month} : ` + f.src.map((s) => `${s.name} ${A.money(s.v)}`).join(', ') + ` ; vers ` + f.dst.map((d) => `${d.name} ${A.money(d.v)}`).join(', ') + (deep ? ` ; investi dans ` + f.pl.map((p) => `${p.name} ${A.money(p.v)}, qui vaut aujourd’hui ${A.money(p.now)}`).join(', ') : '');
   const sum = A.investSummary ? A.investSummary() : null;
   const foot = `<div class="fx-foot"><span>Investi en ${esc(month)} <b>${A.money(f.inv)}</b></span>${sum && sum.value ? `<span>Portefeuille <b>${A.money(sum.value, false, sum.cur)}</b> <span class="${A.cls(sum.perf)}">${sum.perf >= 0 ? '+' : '−'}${Math.abs(sum.perf * 100).toFixed(1).replace('.', ',')} %</span></span>` : ''}</div>`;
   return `<section class="card fx">${head}<div class="fx-c" style="height:${H}px" role="img" aria-label="${esc(aria)}"><svg viewBox="0 0 100 ${H}" preserveAspectRatio="none" aria-hidden="true">${svg}</svg>${lab}<div class="fx-tip" role="status" hidden></div></div>${foot}</section>`;

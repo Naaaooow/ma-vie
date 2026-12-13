@@ -142,8 +142,15 @@ A.investCurve = () => { const to = disp(), out = []; if (!S.trades.length) retur
   return out; };
 A.investedIn = (m) => { const to = disp(); return { v: A.sum(S.trades.filter((t) => (t.date || '').slice(0, 7) === m), (t) => flow(t, to)), cur: to }; };
 /* argent placé dans le mois, par classe d'actif (actions, ETF, crypto…), en euros, achats moins ventes : sert au flux de l'Accueil */
-A.investFlowBy = (m) => { const by = {}; for (const t of S.trades) { if ((t.date || '').slice(0, m.length) !== m) continue; const c = assetClass(t.ticker); by[c] = (by[c] || 0) + flow(t, 'EUR'); }
-  return Object.entries(by).map(([k, v]) => ({ k, name: k, v })).sort((a, b) => b.v - a.v); };
+/* par classe d'actif, sur la période : v = argent mis (achats − ventes, en €) ; now = ce que valent aujourd'hui les achats de la période (valeur latente) */
+A.investFlowBy = (m) => { const by = {}, now = {};
+  for (const t of S.trades) {
+    if ((t.date || '').slice(0, m.length) !== m) continue;
+    const c = assetClass(t.ticker), f = flow(t, 'EUR'); by[c] = (by[c] || 0) + f;
+    let g = 0; if (t.side !== 'sell') { const p = priceNow(t.ticker, null); if (p != null) g = conv((+t.qty || 0) * (p - (+t.price || 0)) - (+t.fees || 0), curOf(t.ticker, t.wallet), 'EUR'); }
+    now[c] = (now[c] || 0) + f + g;
+  }
+  return Object.entries(by).map(([k, v]) => ({ k, name: k, v, now: now[k] })).sort((a, b) => b.v - a.v); };
 A.investSummary = () => { const s = stats(S.trades, disp()); return { ...s, cur: disp(), wallets: S.wallets.length }; };
 
 /* ---------- morceaux d'écran ---------- */
