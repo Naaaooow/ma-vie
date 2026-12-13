@@ -44,7 +44,16 @@ function acctState(a, m) {
 /* net du mois d'un business de trading (après impôt), utilisé par les objectifs */
 A.tradingNet = (id, m) => { const b = A.get('biz', id); return b ? month(id, m, cfg(b).tax).net : 0; };
 A.tradingPage = (b) => {
-  const id = b.id, c = cfg(b), cur = month(id, S.month, c.tax), archived = b.status === 'archive';
+  const id = b.id, c = cfg(b), mcur = month(id, S.month, c.tax), archived = b.status === 'archive';
+  /* en-tête, chiffres clés et compte de résultat : sur l'année (par défaut) ou sur le mois */
+  const per = A.ui('tbp', 'y'), Y = S.month.slice(0, 4), isCurY = Y === A.TODAY.slice(0, 4);
+  const agg = (ms) => { const r = { pnl: 0, payout: 0, other: 0, charges: 0, wd: 0, dep: 0, ppnl: 0, h: 0, n: 0, byCat: {}, days: {} };
+    for (const m of ms) { const x = month(id, m, c.tax); for (const k of ['pnl', 'payout', 'other', 'charges', 'wd', 'dep', 'ppnl', 'h', 'n']) r[k] += x[k]; for (const [k, v] of Object.entries(x.byCat)) r.byCat[k] = (r.byCat[k] || 0) + v; Object.assign(r.days, x.days); }
+    r.gross = r.pnl + r.payout + r.other; r.before = r.gross - r.charges; r.tax = Math.max(0, r.before) * c.tax / 100; r.net = r.before - r.tax; r.worst = Math.min(0, ...Object.values(r.days)); return r; };
+  const monthsOf = (y, upto) => Array.from({ length: upto }, (_, k) => `${y}-${String(k + 1).padStart(2, '0')}`);
+  const upto = isCurY ? +A.TODAY.slice(5, 7) : 12, yCur = agg(monthsOf(Y, 12)), yPrev = agg(monthsOf(String(+Y - 1), upto));
+  const yGoal = (S.goals || []).find((g) => g.type === 'biz' && g.period === 'year' && g.biz === id);
+  const cur = per === 'y' ? yCur : mcur;
   const st = A.BIZ_STATUS[b.status] || A.BIZ_STATUS.actif, list = accts(id);
   const yearMonths = []; for (let k = 0; k < 12; k++) { const m = A.monthAdd(S.month, -k); if (m.slice(0, 4) !== S.month.slice(0, 4)) break; yearMonths.push(m); }
   const year = yearMonths.map((m) => month(id, m, c.tax));
@@ -53,17 +62,19 @@ A.tradingPage = (b) => {
   const capital = A.sum(perso, (a) => acctState(a, S.month).balance), fundedSize = A.sum(funded, (a) => a.size || 0);
   const ops = S.ops.filter((o) => o.biz === id);
   const prevNet = month(id, A.monthAdd(S.month, -1), c.tax).net;
+  const yNav = `<div class="head" style="align-items:center"><div class="bar"><button class="btn sm" type="button" data-act="tb-year" data-d="-1" aria-label="Année précédente">‹</button><strong style="min-width:110px;text-align:center">${Y}</strong><button class="btn sm" type="button" data-act="tb-year" data-d="1" aria-label="Année suivante"${isCurY ? ' disabled' : ''}>›</button></div></div>`;
+  const perSw = A.seg('tbp', [['y', 'Année'], ['m', 'Mois']], per);
 
   const kpis = `<div class="kpis">
     ${A.kpi('Gains bruts', A.money(cur.gross, true), `Comptes ${A.money(cur.pnl, true)} · payouts ${A.money(cur.payout)}`)}
-    ${A.kpi('Charges', A.money(cur.charges), cur.n ? `${cur.n} dépense${cur.n > 1 ? 's' : ''} ce mois` : 'Aucune ce mois')}
+    ${A.kpi('Charges', A.money(cur.charges), cur.n ? `${cur.n} dépense${cur.n > 1 ? 's' : ''} ${per === 'y' ? 'cette année' : 'ce mois'}` : (per === 'y' ? 'Aucune cette année' : 'Aucune ce mois'))}
     ${A.kpi('Capital', A.money(capital), `${perso.length} compte${perso.length > 1 ? 's' : ''} perso${funded.length ? ` · ${A.money(fundedSize)} financés` : ''}`)}</div>`;
 
   const line = (l, v, cls) => `<div class="${cls || ''}"><span>${l}</span><b class="${cls && cls.includes('net') ? A.cls(v) : ''}">${A.money(v, true)}</b></div>`;
-  const statement = `<section class="card" style="flex:1 1 320px"><div><h2 class="h">Compte de résultat</h2><p class="lbl">${esc(A.monthLong(S.month))}</p></div>
+  const statement = `<section class="card" style="flex:1 1 320px"><div><h2 class="h">Compte de résultat</h2><p class="lbl">${per === 'y' ? 'Année ' + esc(Y) : esc(A.monthLong(S.month))}</p></div>
     <div class="stmt">${line('Résultat des comptes perso', cur.pnl)}${line('Payouts reçus', cur.payout)}${cur.other ? line('Autres entrées', cur.other) : ''}${line('Charges', -cur.charges)}
-    ${line('Résultat avant impôts', cur.before, 'tot')}${line(`Impôts à mettre de côté (${String(c.tax).replace('.', ',')} %)`, -cur.tax)}${line('Net du mois', cur.net, 'tot net')}</div>
-    <p class="lbl">Depuis janvier : net ${A.money(yNet, true)} · impôts à provisionner ${A.money(yTax)} · versé à toi ${A.money(yWd)}</p></section>`;
+    ${line('Résultat avant impôts', cur.before, 'tot')}${line(`Impôts à mettre de côté (${String(c.tax).replace('.', ',')} %)`, -cur.tax)}${line(per === 'y' ? 'Net de l’année' : 'Net du mois', cur.net, 'tot net')}</div>
+    <p class="lbl">${per === 'y' ? `Impôts à provisionner ${A.money(cur.tax)} · versé à toi ${A.money(cur.wd)}` : `Depuis janvier : net ${A.money(yNet, true)} · impôts à provisionner ${A.money(yTax)} · versé à toi ${A.money(yWd)}`}</p></section>`;
 
   const series = []; for (let k = -11; k <= 0; k++) { const m = A.monthAdd(S.month, k), r = month(id, m, c.tax); series.push({ label: A.monthShort(m), v: Math.round(r.net * 100) / 100, cur: k === 0, title: A.monthLong(m) + ' : ' + A.money(r.net, true) }); }
   const chart = `<section class="card" style="flex:2 1 440px"><div><h2 class="h">Net par mois</h2><p class="lbl">12 derniers mois, après charges et impôts, en €</p></div>
@@ -91,14 +102,14 @@ A.tradingPage = (b) => {
       : '<p class="lbl">Abonnements, données, logiciels, formations, challenges : note ce que le trading te coûte vraiment</p>'}</section>`;
 
   const rev = A.get('reviews', id + '_' + S.month);
-  const goalPct = c.goal ? Math.max(0, Math.min(1, cur.net / c.goal)) : 0;
-  const trade = cur.pnl + cur.ppnl;
+  const goalPct = c.goal ? Math.max(0, Math.min(1, mcur.net / c.goal)) : 0;
+  const trade = mcur.pnl + mcur.ppnl;
   const limits = [
-    c.day ? `<div class="item"><div class="grow"><div>Perte max par jour : ${A.money(c.day)}</div><div class="lbl">Pire journée du mois : ${A.money(cur.worst, true)}</div></div>${-cur.worst > c.day ? '<span class="pill warn">Dépassée</span>' : '<span class="pill ok">Respectée</span>'}</div>` : '',
+    c.day ? `<div class="item"><div class="grow"><div>Perte max par jour : ${A.money(c.day)}</div><div class="lbl">Pire journée du mois : ${A.money(mcur.worst, true)}</div></div>${-mcur.worst > c.day ? '<span class="pill warn">Dépassée</span>' : '<span class="pill ok">Respectée</span>'}</div>` : '',
     c.month ? `<div class="item"><div class="grow"><div>Perte max sur le mois : ${A.money(c.month)}</div><div class="lbl">Résultat des comptes ce mois : ${A.money(trade, true)}</div></div>${-trade > c.month ? '<span class="pill warn">Dépassée</span>' : '<span class="pill ok">Respectée</span>'}</div>` : '',
     c.trade ? `<div class="item"><div class="grow"><div>Risque max par trade : ${String(c.trade).replace('.', ',')} %</div><div class="lbl">Du capital du compte</div></div></div>` : ''].join('');
   const plan = `<section class="card" style="flex:1 1 320px"><div class="head"><div><h2 class="h">Plan du mois</h2><p class="lbl">Objectif, limites de risque et revue</p></div><button class="btn sm" type="button" data-act="tb-cfg" data-id="${esc(id)}">Régler</button></div>
-    ${c.goal ? `<div style="display:flex;flex-direction:column;gap:8px"><div style="display:flex;justify-content:space-between;font-size:14px"><span>Objectif net : ${A.money(c.goal)}</span><span class="lbl" style="font-family:var(--mono)">${A.pct(cur.net / c.goal, false)}</span></div><div class="meter"><i style="width:${(goalPct * 100).toFixed(1)}%"></i></div></div>` : '<p class="lbl">Fixe un objectif net par mois et tes limites de risque avec « Régler »</p>'}
+    ${c.goal ? `<div style="display:flex;flex-direction:column;gap:8px"><div style="display:flex;justify-content:space-between;font-size:14px"><span>Objectif net : ${A.money(c.goal)}</span><span class="lbl" style="font-family:var(--mono)">${A.pct(mcur.net / c.goal, false)}</span></div><div class="meter"><i style="width:${(goalPct * 100).toFixed(1)}%"></i></div></div>` : '<p class="lbl">Fixe un objectif net par mois et tes limites de risque avec « Régler »</p>'}
     ${limits ? `<div class="list">${limits}</div>` : ''}
     <div style="display:flex;flex-direction:column;gap:8px">${rev ? `<p style="margin:0;font-weight:500">Revue de ${esc(A.monthLong(S.month))}</p>
       ${rev.good ? `<div><p class="lbl">Ce qui a marché</p><div class="note">${esc(rev.good)}</div></div>` : ''}${rev.fix ? `<div><p class="lbl">À améliorer</p><div class="note">${esc(rev.fix)}</div></div>` : ''}${rev.next ? `<div><p class="lbl">Décisions pour le mois suivant</p><div class="note">${esc(rev.next)}</div></div>` : ''}
@@ -116,10 +127,14 @@ A.tradingPage = (b) => {
     ${sorted.length > lim ? '<button class="btn" type="button" data-act="more" style="align-self:flex-start">Voir plus</button>' : ''}` : '<p class="lbl">Résultats des comptes, payouts, charges, dépôts et retraits : tout ce qui entre et sort du business</p>'}</section>`;
 
   return `${A.status()}
-  ${A.hero({ back: ['business', 'Business'], title: esc(b.name), sw: A.bizSw(id), sub: 'Trading · ' + esc(st[0]), nav: A.monthNav(''),
-    label: 'Net de ' + esc(A.monthName(S.month)) + ', après charges et impôts', value: A.money(cur.net, true), vcls: A.cls(cur.net),
-    chip: c.goal ? `${A.pct(cur.net / c.goal, false)} de l’objectif de ${A.money(c.goal)}` : (ops.length ? `${A.money(cur.net - prevNet, true)} vs ${esc(A.monthName(A.monthAdd(S.month, -1)))}` : ''),
-    ccls: c.goal ? (cur.net >= c.goal ? 'pos' : cur.net < 0 ? 'neg' : '') : A.cls(cur.net - prevNet),
+  ${A.hero({ back: ['business', 'Business'], title: esc(b.name), sw: A.bizSw(id), sub: 'Trading · ' + esc(st[0]), nav: perSw + (per === 'y' ? yNav : A.monthNav('')),
+    ...(per === 'y' ? {
+      label: 'Net de ' + esc(Y) + ', après charges et impôts', value: A.money(cur.net, true), vcls: A.cls(cur.net),
+      chip: yGoal && yGoal.target > 0 ? `${A.pct(cur.net / yGoal.target, false)} de l’objectif de ${A.money(yGoal.target)}` : (!ops.length ? '' : yPrev.gross || yPrev.charges ? `${A.money(cur.net - yPrev.net, true)} vs ${+Y - 1}${isCurY ? ' à la même date' : ''}` : `Rien de noté en ${+Y - 1}`),
+      ccls: yGoal && yGoal.target > 0 ? (cur.net >= yGoal.target ? 'pos' : cur.net < 0 ? 'neg' : '') : (yPrev.gross || yPrev.charges ? A.cls(cur.net - yPrev.net) : '') } : {
+      label: 'Net de ' + esc(A.monthName(S.month)) + ', après charges et impôts', value: A.money(cur.net, true), vcls: A.cls(cur.net),
+      chip: c.goal ? `${A.pct(cur.net / c.goal, false)} de l’objectif de ${A.money(c.goal)}` : (ops.length ? `${A.money(cur.net - prevNet, true)} vs ${esc(A.monthName(A.monthAdd(S.month, -1)))}` : ''),
+      ccls: c.goal ? (cur.net >= c.goal ? 'pos' : cur.net < 0 ? 'neg' : '') : A.cls(cur.net - prevNet) }),
     acts: ['<button class="btn pri" type="button" data-act="tb-new">+ Saisie</button>', '<button class="btn" type="button" data-act="tb-charge">+ Charge</button>'],
     more: [['tb-acc-new', '+ Compte'], ['tb-review', 'Bilan du mois', id], ['act-new', '+ Action'], '-', ['tb-cfg', 'Impôts, objectif et risque', id], ['biz-edit', 'Renommer ou changer le statut', id], ['goto', 'Gérer ce business', 'gerer']] })}
   ${archived ? `<p class="banner">Ce business est archivé : il n’apparaît plus dans les filtres, mais ses chiffres restent. <button class="btn sm" type="button" data-act="biz-archive" data-id="${esc(id)}" style="margin-left:8px">Réactiver</button></p>` : ''}
@@ -230,6 +245,7 @@ function formReview(b) {
   }, 'Enregistrer');
 }
 Object.assign(A.acts, {
+  'tb-year': (el) => { const t = A.monthAdd(S.month, 12 * +el.dataset.d), now = A.TODAY.slice(0, 7); S.month = t > now ? now : t; A.render(); },
   'tb-new': () => formEntry(), 'tb-charge': () => formEntry(null, 'charge'),
   'tb-edit': (el, id) => A.get('ops', id) && formEntry(A.get('ops', id)),
   'tb-acc-new': () => formAccount(), 'tb-acc-edit': (el, id) => A.get('accounts', id) && formAccount(A.get('accounts', id)),
