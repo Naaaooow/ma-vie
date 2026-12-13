@@ -129,23 +129,17 @@ A.monthNav = (label) => {
 A.seg = (key, opts, cur) => `<div class="segb" role="group">${opts.map(([v, l]) => `<button type="button" class="${v === cur ? 'on' : ''}" aria-pressed="${v === cur}" data-act="ui" data-k="${key}" data-v="${v}">${l}</button>`).join('')}</div>`;
 A.ui = (k, def) => (S.ui[k] ?? def);
 /* courbe lisse (monotone, sans dépassement) dans un repère 0..1000 */
+/* courbe lisse : B-spline quadratique (passe par le milieu de chaque segment, arrondit les creux et les pics).
+   Elle ne touche pas exactement chaque point : A.knots donne la hauteur de la courbe à chaque mois, pour y poser le point */
 const smooth = (P) => {
-  const n = P.length; if (n < 2) return '';
-  if (n === 2) return `M${P[0][0]},${P[0][1]}L${P[1][0]},${P[1][1]}`;
-  const dx = [], m = [];
-  for (let i = 0; i < n - 1; i++) { dx[i] = (P[i + 1][0] - P[i][0]) || 1e-6; m[i] = (P[i + 1][1] - P[i][1]) / dx[i]; }
-  const t = [m[0]];
-  for (let i = 1; i < n - 1; i++) t[i] = m[i - 1] * m[i] <= 0 ? 0 : (m[i - 1] + m[i]) / 2;
-  t[n - 1] = m[n - 2];
-  for (let i = 0; i < n - 1; i++) {
-    if (m[i] === 0) { t[i] = 0; t[i + 1] = 0; continue; }
-    const a = t[i] / m[i], b = t[i + 1] / m[i], q = a * a + b * b;
-    if (q > 9) { const k = 3 / Math.sqrt(q); t[i] = k * a * m[i]; t[i + 1] = k * b * m[i]; }
-  }
-  let d = `M${P[0][0].toFixed(1)},${P[0][1].toFixed(1)}`;
-  for (let i = 0; i < n - 1; i++) d += `C${(P[i][0] + dx[i] / 3).toFixed(1)},${(P[i][1] + t[i] * dx[i] / 3).toFixed(1)} ${(P[i + 1][0] - dx[i] / 3).toFixed(1)},${(P[i + 1][1] - t[i + 1] * dx[i] / 3).toFixed(1)} ${P[i + 1][0].toFixed(1)},${P[i + 1][1].toFixed(1)}`;
-  return d;
+  const n = P.length; if (n < 2) return ''; const f = (v) => v.toFixed(1);
+  if (n === 2) return `M${f(P[0][0])},${f(P[0][1])}L${f(P[1][0])},${f(P[1][1])}`;
+  const mid = (a, b) => [(a[0] + b[0]) / 2, (a[1] + b[1]) / 2];
+  let m = mid(P[0], P[1]), d = `M${f(P[0][0])},${f(P[0][1])}L${f(m[0])},${f(m[1])}`;
+  for (let i = 1; i < n - 1; i++) { m = mid(P[i], P[i + 1]); d += `Q${f(P[i][0])},${f(P[i][1])} ${f(m[0])},${f(m[1])}`; }
+  return d + `L${f(P[n - 1][0])},${f(P[n - 1][1])}`;
 };
+A.knots = (a) => a.length < 3 ? a.slice() : a.map((v, i) => i === 0 || i === a.length - 1 ? v : (a[i - 1] + 6 * v + a[i + 1]) / 8);
 A.smooth = smooth;
 A.kfmt = (v) => { const a = Math.abs(v); const t = a >= 1e6 ? (v / 1e6).toFixed(1) + 'M' : a >= 1e4 ? Math.round(v / 1e3) + 'k' : a >= 1e3 ? (v / 1e3).toFixed(1) + 'k' : a >= 10 || v === Math.round(v) ? String(Math.round(v)) : v.toFixed(1); return t.replace('.0k', 'k').replace('.', ','); };
 const nice = (mx) => { if (mx <= 0) return 1; const p = Math.pow(10, Math.floor(Math.log10(mx))), f = mx / p; return (f <= 1 ? 1 : f <= 2 ? 2 : f <= 2.5 ? 2.5 : f <= 5 ? 5 : 10) * p; };
@@ -189,7 +183,8 @@ A.evoLabel = (a, mode, cur, last) => {
 const areaTo = (p, y0) => p + 'L1000,' + y0 + 'L0,' + y0 + 'Z';
 A.evo = (pts, o = {}) => {
   const n = pts.length, id = 'ev' + (++cvId), pm = o.mode === 'p', ps = o.mode === 's';
-  const vals = pts.flatMap((p) => pm || ps ? [p.v] : [p.v, p.b]).filter((x) => x != null && isFinite(x));
+  const kv = A.knots(pts.map((p) => p.v)), kb = pm || ps ? [] : A.knots(pts.map((p) => p.b));
+  const vals = kv.concat(kb).filter((x) => x != null && isFinite(x));
   let mn = Math.min(...vals), mx = Math.max(...vals); if (pm) { mn = Math.min(mn, 0); mx = Math.max(mx, 0); }
   const pad = (mx - mn) * 0.14 || Math.abs(mx) * 0.1 || 1; mn -= pad; mx += pad * 0.6;
   const Y = (v) => +(300 - (v - mn) / (mx - mn) * 300).toFixed(1), X = (i) => i * 1000 / (n - 1);
@@ -205,7 +200,7 @@ A.evo = (pts, o = {}) => {
       <path class="ev-area" d="${areaTo(d, 300)}" fill="url(#${id}g)"/>
       ${db ? `<path class="ev-inv" d="${db}"/>` : ''}
       <path class="ev-line" d="${d}"/>
-    </svg><i class="ev-cur"></i><i class="ev-dot"></i><i class="ev-end" style="left:100%;top:${(ys[n - 1] / 3).toFixed(2)}%"></i></div>
+    </svg><i class="ev-cur"></i><i class="ev-dot"></i><i class="ev-end" style="left:100%;top:${(A.knots(ys)[n - 1] / 3).toFixed(2)}%"></i></div>
     <div class="ev-x"><span>${A.esc(A.dayLabel(pts[0].d))}</span>${pm || ps ? '' : '<span class="ev-key"><i></i>investi</span>'}<span>Aujourd’hui</span></div>
   </div>`;
 };
@@ -215,7 +210,7 @@ A.bars = (series, opts = {}) => {
   if (!series.length) return '';
   if (series.length === 1) series = [series[0], series[0]];
   const n = series.length, id = 'mc' + (++cvId), vals = series.map((x) => +x.v || 0);
-  let mn = Math.min(0, ...vals), mx = Math.max(0, ...vals, opts.max || 0, opts.goal || 0); if (mx === mn) mx = mn + 1;
+  const kv = A.knots(vals); let mn = Math.min(0, ...kv), mx = Math.max(0, ...kv, opts.max || 0, opts.goal || 0); if (mx === mn) mx = mn + 1;
   const span = mx - mn; mx += span * 0.16; if (mn < 0) mn -= span * 0.1;
   const signed = mn < 0, Y = (v) => +(300 - (v - mn) / (mx - mn) * 300).toFixed(1), X = (i) => i * 1000 / (n - 1);
   const ys = vals.map(Y), y0 = Y(0), d = smooth(ys.map((y, i) => [X(i), y])), area = areaTo(d, y0);
@@ -239,7 +234,7 @@ A.bars = (series, opts = {}) => {
       ${signed ? `<path class="ev-area" d="${area}" fill="url(#${id}n)" clip-path="url(#${id}b)"/>` : ''}
       <path class="ev-line" d="${d}"${signed ? ` clip-path="url(#${id}a)"` : ''}/>
       ${signed ? `<path class="ev-line n" d="${d}" clip-path="url(#${id}b)"/>` : ''}
-    </svg><i class="ev-cur"></i><i class="ev-dot"></i><i class="ev-end${vals[ci] < 0 ? ' neg' : ''}" style="left:${(X(ci) / 10).toFixed(2)}%;top:${(ys[ci] / 3).toFixed(2)}%"></i></div>
+    </svg><i class="ev-cur"></i><i class="ev-dot"></i><i class="ev-end${vals[ci] < 0 ? ' neg' : ''}" style="left:${(X(ci) / 10).toFixed(2)}%;top:${(A.knots(ys)[ci] / 3).toFixed(2)}%"></i></div>
     <div class="ev-x abs">${xl}</div>
   </div>`;
 };
@@ -272,7 +267,7 @@ const evoShow = (el, i) => {
   const L = A.evoLabel(pts[i], mode, el.dataset.cur, rest || i >= n - 1), q = (s) => el.querySelector(s);
   q('.ev-v').textContent = L.v; q('.ev-v').className = 'ev-v ' + (mode === 'm' ? L.c : '');
   q('.ev-d').textContent = L.d; q('.ev-d').className = 'ev-d ' + (mode === 'm' ? '' : L.c); q('.ev-date').textContent = L.t;
-  const ys = parseYs(q('svg').dataset.ys), x = (i / (n - 1) * 100).toFixed(2) + '%', dot = q('.ev-dot');
+  const ys = A.knots(parseYs(q('svg').dataset.ys)), x = (i / (n - 1) * 100).toFixed(2) + '%', dot = q('.ev-dot');
   q('.ev-cur').style.left = x; dot.style.left = x; dot.style.top = (ys[i] / 3).toFixed(2) + '%'; dot.classList.toggle('neg', mode === 'm' && pts[i][1] < 0);
   el.querySelectorAll('.ev-x.abs span').forEach((s, k) => s.classList.toggle('on', k === i));
 };
