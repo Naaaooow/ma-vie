@@ -112,10 +112,13 @@ A.hero = (o) => {
     + (o.sw ? `<details class="sw"><summary>${h1}<span class="caret" aria-hidden="true">▾</span></summary>${A.menu(o.sw)}</details>` : h1)
     + (o.sub ? `<p class="ph-sub">${o.sub}</p>` : '') + (o.nav || '')
     + (o.label ? `<p class="ph-l">${o.label}</p>` : '') + (o.value != null ? `<p class="ph-v ${o.vcls || ''}">${o.value}</p>` : '')
-    + (o.chip ? `<span class="ph-chip ${o.ccls || ''}">${o.chip}</span>` : '') + (o.extra || '')
+    + (o.chip ? `<span class="ph-chip ${o.ccls || ''}">${o.chip}</span>` : '') + (o.ring || '') + (o.extra || '')
     + (acts || more.length ? `<div class="ph-acts">${acts}${more.length ? `<details class="more"><summary class="btn" aria-label="Plus d’actions">•••</summary>${A.menu(more)}</details>` : ''}</div>` : '')
     + '</section>';
 };
+/* anneau de progression (objectifs) : r de 0 à 1, texte au centre */
+A.ring = (r, txt, size, col) => { const R = 15, C = 2 * Math.PI * R, p = Math.max(0, Math.min(1, r || 0)), c = col || 'var(--accent-line)';
+  return `<svg class="ring" width="${size || 76}" height="${size || 76}" viewBox="0 0 40 40" aria-hidden="true"><circle cx="20" cy="20" r="${R}" fill="none" stroke="currentColor" stroke-opacity=".18" stroke-width="4"></circle>${p > 0 ? `<circle cx="20" cy="20" r="${R}" fill="none" style="stroke:${c}" stroke-width="4" stroke-linecap="round" stroke-dasharray="${(C * p).toFixed(2)} ${C.toFixed(2)}" transform="rotate(-90 20 20)"></circle>` : ''}<text x="20" y="23.4" text-anchor="middle" style="fill:${c}" font-size="${String(txt).length > 4 ? 8.5 : 9.5}" font-weight="800">${txt}</text></svg>`; };
 A.head = (kicker, title, buttons, extra) => A.hero({ sub: kicker, title, acts: buttons, extra });
 A.monthName = (m) => A.monthLong(m).split(' ')[0].toLowerCase();
 A.kpi = (label, value, sub, cls, href) => `<${href ? `a href="${href}"` : 'div'} class="card kpi"${href ? ' style="text-decoration:none;color:inherit"' : ''}><p class="lbl">${label}</p><div class="v ${cls || ''}">${value}</div>${sub ? `<p class="lbl">${sub}</p>` : ''}</${href ? 'a' : 'div'}>`;
@@ -440,10 +443,10 @@ const applyTheme = (t) => { if (t) document.documentElement.dataset.theme = t; t
 try { if (localStorage.getItem('night-v') !== '1') { localStorage.setItem('theme', 'dark'); localStorage.setItem('night-v', '1'); } } catch (e) {}
 try { applyTheme(localStorage.getItem('theme')); } catch (e) { applyTheme(null); }
 /* thèmes : couleurs, police et formes ; choisis sur chaque appareil, comme le mode clair ou sombre */
-A.LOOKS = [["", "Néon", "Noir profond et vert acide, le thème d’origine"], ["flux", "Flux", "Gris bleuté et encre, police Plus Jakarta, flux colorés"], ["verre", "Verre", "Fond brun fumé et lueur rose, cartes en verre (clair : pastel givré)"], ["encre", "Encre", "Bleu électrique, titres à empattements"], ["terre", "Terre cuite", "Brun chaud et terracotta, police humaniste"], ["foret", "Forêt", "Vert mousse, formes arrondies"], ["mono", "Monochrome", "Noir et blanc, angles droits"], ["terminal", "Terminal", "Ambre sur noir, tout en chasse fixe"], ["lavande", "Lavande", "Lilas doux, boutons en pastille"], ["ocean", "Océan", "Sarcelle profonde, police géométrique"], ["rose", "Rose", "Rose vif, titres façon magazine"], ["gazette", "Gazette", "Journal : tout en empattements, filets et encre rouge"], ["aurore", "Aurore", "Nuit indigo, dégradé du violet à l’orangé"]];
+A.LOOKS = [["", "Néon", "Noir profond et vert acide, le thème d’origine"], ["flux", "Flux", "Gris bleuté et encre, police Plus Jakarta, flux colorés"], ["nuit", "Nuit", "Indigo, violet et bleu pétrole, cartes en verre sombre (clair : lavande givrée)"], ["verre", "Verre", "Fond brun fumé et lueur rose, cartes en verre (clair : pastel givré)"], ["encre", "Encre", "Bleu électrique, titres à empattements"], ["terre", "Terre cuite", "Brun chaud et terracotta, police humaniste"], ["foret", "Forêt", "Vert mousse, formes arrondies"], ["mono", "Monochrome", "Noir et blanc, angles droits"], ["terminal", "Terminal", "Ambre sur noir, tout en chasse fixe"], ["lavande", "Lavande", "Lilas doux, boutons en pastille"], ["ocean", "Océan", "Sarcelle profonde, police géométrique"], ["rose", "Rose", "Rose vif, titres façon magazine"], ["gazette", "Gazette", "Journal : tout en empattements, filets et encre rouge"], ["aurore", "Aurore", "Nuit indigo, dégradé du violet à l’orangé"]];
 const barColor = () => requestAnimationFrame(() => { const el = document.querySelector('.side') || document.body; const col = getComputedStyle(el).backgroundColor; document.querySelectorAll('meta[name=theme-color]').forEach((m) => m.setAttribute('content', col)); });
 /* le style Flux, choisi sur la planche de maquettes : appliqué une fois sur chaque appareil, modifiable ensuite dans Réglages */
-try { if (localStorage.getItem('style-v') !== '2') { localStorage.setItem('look', 'flux'); localStorage.setItem('design', 'flux'); localStorage.setItem('style-v', '2'); } } catch (e) {}
+try { if (localStorage.getItem('style-v') !== '3') { localStorage.setItem('look', 'nuit'); localStorage.setItem('design', 'verre'); localStorage.setItem('style-v', '3'); } } catch (e) {} /* style Nuit + Couleurs, choisi sur la planche (avant : Flux) */
 const applyLook = (l) => { const r = document.documentElement; if (l && A.LOOKS.some((x) => x[0] === l)) r.dataset.look = l; else delete r.dataset.look; };
 try { applyLook(localStorage.getItem('look') || ''); } catch (e) {}
 A.look = () => document.documentElement.dataset.look || '';

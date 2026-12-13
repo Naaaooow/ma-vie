@@ -412,11 +412,18 @@
    première tuile en verre noir, menu en verre flou. Le flou n'est mis que sur le menu et l'en-tête : léger sur téléphone ================= */
 :root[data-design=verre] .card{border:1px solid var(--border);border-radius:22px}
 :root[data-design=verre] .kpis .card.kpi{border:1px solid var(--border);border-radius:20px}
-:root[data-design=verre] .kpis>.card:first-child{background:rgba(16,11,11,.82);border-color:rgba(255,255,255,.08);--ink:#F7F2EF;--ink2:#E6DCD6;--muted:#D2C4BC;color:var(--ink)}
-:root[data-design=verre] .ph{background:linear-gradient(140deg,rgba(16,11,11,.93) 38%,rgba(128,26,66,.93));border:1px solid rgba(255,255,255,.12);border-radius:26px;padding:20px 20px 18px;-webkit-backdrop-filter:blur(20px) saturate(150%);backdrop-filter:blur(20px) saturate(150%);--ink:#F7F2EF;--ink2:#EDE3E7;--muted:#DCCBD2;--muted2:#B9A5AE;--gain:#86EFAC;--loss:#FDBA74;--accent:#F7F2EF;--on-accent:#16110F;--card:rgba(255,255,255,.1);--soft:rgba(255,255,255,.08);--border:rgba(255,255,255,.18);--line:rgba(255,255,255,.3);color:var(--ink)}
+:root[data-design=verre] .kpis>.card:first-child{background:color-mix(in srgb,var(--ph-a) 84%,transparent);border-color:rgba(255,255,255,.08);--ink:#F7F2EF;--ink2:#E6DCD6;--muted:#D2C4BC;color:var(--ink)}
+:root[data-design=verre] .ph{background:linear-gradient(140deg,color-mix(in srgb,var(--ph-a) 93%,transparent) 38%,color-mix(in srgb,var(--ph-b) 93%,transparent));border:1px solid rgba(255,255,255,.12);border-radius:26px;padding:20px 20px 18px;-webkit-backdrop-filter:blur(20px) saturate(150%);backdrop-filter:blur(20px) saturate(150%);--ink:#F7F2EF;--ink2:#EDE3E7;--muted:#DCCBD2;--muted2:#B9A5AE;--gain:#86EFAC;--loss:#FDBA74;--accent:#F7F2EF;--on-accent:#16110F;--card:rgba(255,255,255,.1);--soft:rgba(255,255,255,.08);--border:rgba(255,255,255,.18);--line:rgba(255,255,255,.3);color:var(--ink)}
 /* le flou est porté par un calque à part : un flou posé sur le menu lui-même déplacerait les boutons Réglages et Mode clair dedans */
 :root[data-design=verre] .side{background:none;border:1px solid var(--border);box-shadow:0 12px 34px rgba(0,0,0,.28)}
-:root[data-design=verre] .side::before{content:'';position:absolute;inset:0;z-index:-1;border-radius:inherit;background:light-dark(rgba(255,255,255,.62),rgba(44,34,31,.55));-webkit-backdrop-filter:blur(22px) saturate(160%);backdrop-filter:blur(22px) saturate(160%)}
+:root[data-design=verre] .side::before{content:'';position:absolute;inset:0;z-index:-1;border-radius:inherit;background:color-mix(in srgb,var(--menu) 62%,transparent);-webkit-backdrop-filter:blur(22px) saturate(160%);backdrop-filter:blur(22px) saturate(160%)}
 :root[data-design=verre] .navlist .nav,:root[data-design=verre] .side .nav{color:var(--muted)}
 :root[data-design=verre] .navlist .nav.on{background:light-dark(#FFFFFF,rgba(255,255,255,.22))!important;color:var(--ink)!important}
 :root[data-design=verre] .tools .nav,:root[data-design=verre] .setlink{background:light-dark(rgba(255,255,255,.6),rgba(255,255,255,.1));border:1px solid var(--border);-webkit-backdrop-filter:blur(16px);backdrop-filter:blur(16px)}
+
+/* anneau d'objectif dans l'en-tête de l'Accueil : à droite du chiffre */
+:root:is([data-design=flux],[data-design=verre]) .ph:has(.ph-ring){display:grid;grid-template-columns:minmax(0,1fr) auto;column-gap:14px;align-items:start}
+:root:is([data-design=flux],[data-design=verre]) .ph:has(.ph-ring)>*{grid-column:1}
+:root:is([data-design=flux],[data-design=verre]) .ph:has(.ph-ring)>.ph-ring{grid-column:2;grid-row:1 / span 4;align-self:center}
+:root:is([data-design=flux],[data-design=verre]) .ph:has(.ph-ring)>.ph-acts{grid-column:1 / -1}
+:root[data-design=verre] .ph:has(.ph-ring) .ph-v{font-size:clamp(32px,9vw,52px)}

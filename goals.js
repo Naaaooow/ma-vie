@@ -23,6 +23,13 @@ function progress(g) {
   }
   return { v: bizMonth(g.biz, curM()), cur: 'EUR', pace: today / daysIn(curM()), end: 'fin ' + A.monthName(curM()) };
 }
+/* objectif du mois : d'un business, ou de tous ('all' : l'objectif « tous mes business », sinon la somme de ceux de chaque business) */
+A.monthGoal = (id) => {
+  const gs = list().filter((g) => g.type === 'biz' && g.period === 'month');
+  if (id === 'all') { const g = gs.find((x) => x.biz === 'all'); if (g) return { target: g.target, v: progress(g).v };
+    const per = gs.filter((x) => x.biz !== 'all'); return per.length ? { target: A.sum(per, (x) => x.target), v: A.sum(per, (x) => progress(x).v) } : null; }
+  const g = gs.find((x) => x.biz === id); return g ? { target: g.target, v: progress(g).v } : null;
+};
 const title = (g) => g.type === 'pf' ? 'Valeur du portefeuille' : g.type === 'inv' ? 'Investi en ' + A.monthName(curM())
   : (g.biz === 'all' ? 'Tous mes business' : (A.get('biz', g.biz) || {}).name || 'Business') + (g.period === 'year' ? ' · résultat ' + curY() : ' · résultat de ' + A.monthName(curM()));
 

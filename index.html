@@ -551,6 +551,12 @@ select.mini{display:inline-block;width:auto;min-height:0;height:auto;padding:1px
 .evc-n{display:flex;justify-content:space-between;gap:8px;font-size:13px;flex-wrap:wrap}.evc-n b{font-family:var(--mono)}
 
 /* THÈMES : :root[data-look=…] pour l'appli, [data-look-prev=…] pour l'aperçu dans Réglages */
+:root[data-look=nuit],[data-look-prev=nuit]{--bg:light-dark(#EEEEF8,#0A0A14);--card:light-dark(rgba(255,255,255,.6),rgba(255,255,255,.06));--soft:light-dark(rgba(255,255,255,.42),rgba(255,255,255,.05));--rule:light-dark(rgba(21,21,43,.10),rgba(255,255,255,.10));--border:light-dark(rgba(255,255,255,.9),rgba(255,255,255,.12));--line:light-dark(rgba(21,21,43,.22),rgba(255,255,255,.24));--ink:light-dark(#15152B,#EEF0FF);--ink2:light-dark(#2E2E4A,#D5D7F2);--muted:light-dark(#55577A,#AEB0D0);--muted2:light-dark(#8587A8,#7E80A6);--accent:light-dark(#15152B,#EEF0FF);--on-accent:light-dark(#FFFFFF,#0A0A14);--accent-line:light-dark(#0891B2,#22D3EE);--accent-mark:light-dark(#0891B2,#22D3EE);--accent-ink:light-dark(#0891B2,#22D3EE);--accent-soft:light-dark(#DDF3F8,rgba(34,211,238,.14));--accent-dim:color-mix(in srgb,light-dark(#0891B2,#22D3EE) 35%,light-dark(rgba(255,255,255,.42),rgba(255,255,255,.05)));--focus:light-dark(#0891B2,#22D3EE);--gain:light-dark(#15803D,#4ADE80);--loss:light-dark(#C2410C,#FB923C);--loss-bar:light-dark(#C2410C,#FB923C);--ok-bg:color-mix(in srgb,light-dark(#15803D,#4ADE80) 13%,light-dark(rgba(255,255,255,.6),rgba(255,255,255,.06)));--ok-ink:light-dark(#15803D,#4ADE80);--curve-fill:light-dark(rgba(255,255,255,.42),rgba(255,255,255,.05));--bar:light-dark(rgba(21,21,43,.22),rgba(255,255,255,.24));--ph-a:light-dark(#0E0E1E,#080812);--ph-b:light-dark(#4C1D95,#4C1D95);--ph-line:light-dark(rgba(255,255,255,.9),rgba(255,255,255,.12));--tile:light-dark(rgba(255,255,255,.5),rgba(255,255,255,.05));--tile-line:light-dark(rgba(255,255,255,.9),rgba(255,255,255,.12));--menu:light-dark(#FFFFFF,#15152A);--tag-bg:color-mix(in srgb,light-dark(#0891B2,#22D3EE) 12%,light-dark(rgba(255,255,255,.6),rgba(255,255,255,.06)));--tag-ink:light-dark(#2E2E4A,#D5D7F2);--display:'Plus Jakarta Sans',system-ui,sans-serif;--sans:'Plus Jakarta Sans',system-ui,sans-serif}
+:root[data-look=nuit] body{font-family:var(--sans)}
+:root[data-look=nuit] .card,:root[data-look=nuit] .empty,:root[data-look=nuit] .prop,:root[data-look=nuit] .art,:root[data-look=nuit] .evc,:root[data-look=nuit] .pcol,:root[data-look=nuit] dialog{border-radius:22px}
+:root[data-look=nuit] .ph{border-radius:36px}
+:root[data-look=nuit] .btn,:root[data-look=nuit] .chip,:root[data-look=nuit] input,:root[data-look=nuit] select,:root[data-look=nuit] textarea,:root[data-look=nuit] .nav,:root[data-look=nuit] .note,:root[data-look=nuit] .banner,:root[data-look=nuit] .pcard,:root[data-look=nuit] .ph-chip{border-radius:999px}
+:root[data-look=nuit] .seg,:root[data-look=nuit] .segb,:root[data-look=nuit] .tabs,:root[data-look=nuit] .menu{border-radius:18px}
 :root[data-look=verre],[data-look-prev=verre]{--bg:light-dark(#EEE9E6,#2C2320);--card:light-dark(rgba(255,255,255,.58),rgba(255,255,255,.08));--soft:light-dark(rgba(255,255,255,.42),rgba(255,255,255,.06));--rule:light-dark(rgba(31,26,23,.10),rgba(255,255,255,.12));--border:light-dark(rgba(255,255,255,.9),rgba(255,255,255,.15));--line:light-dark(rgba(31,26,23,.22),rgba(255,255,255,.28));--ink:light-dark(#1F1A17,#F7F2EF);--ink2:light-dark(#3A322D,#E6DCD6);--muted:light-dark(#5E544E,#D2C4BC);--muted2:light-dark(#8B807A,#A89890);--accent:light-dark(#1F1A17,#F7F2EF);--on-accent:light-dark(#FFFFFF,#2C2320);--accent-line:light-dark(#DB2777,#FF5C8D);--accent-mark:light-dark(#DB2777,#FF5C8D);--accent-ink:light-dark(#DB2777,#FF5C8D);--accent-soft:light-dark(#FBE3EC,rgba(255,92,141,.16));--accent-dim:color-mix(in srgb,light-dark(#DB2777,#FF5C8D) 35%,light-dark(rgba(255,255,255,.42),rgba(255,255,255,.06)));--focus:light-dark(#DB2777,#FF5C8D);--gain:light-dark(#15803D,#7CE3A6);--loss:light-dark(#C2410C,#FF9F6B);--loss-bar:light-dark(#C2410C,#FF9F6B);--ok-bg:color-mix(in srgb,light-dark(#15803D,#7CE3A6) 13%,light-dark(rgba(255,255,255,.58),rgba(255,255,255,.08)));--ok-ink:light-dark(#15803D,#7CE3A6);--curve-fill:light-dark(rgba(255,255,255,.42),rgba(255,255,255,.06));--bar:light-dark(rgba(31,26,23,.22),rgba(255,255,255,.28));--ph-a:light-dark(#16110F,#100B0B);--ph-b:light-dark(#961E4E,#7E1A42);--ph-line:light-dark(rgba(255,255,255,.9),rgba(255,255,255,.15));--tile:light-dark(rgba(255,255,255,.5),rgba(255,255,255,.07));--tile-line:light-dark(rgba(255,255,255,.9),rgba(255,255,255,.15));--menu:light-dark(#FFFFFF,#3A2F2B);--tag-bg:color-mix(in srgb,light-dark(#DB2777,#FF5C8D) 12%,light-dark(rgba(255,255,255,.58),rgba(255,255,255,.08)));--tag-ink:light-dark(#3A322D,#E6DCD6);--display:'Plus Jakarta Sans',system-ui,sans-serif;--sans:'Plus Jakarta Sans',system-ui,sans-serif}
 :root[data-look=verre] body{font-family:var(--sans)}
 :root[data-look=verre] .card,:root[data-look=verre] .empty,:root[data-look=verre] .prop,:root[data-look=verre] .art,:root[data-look=verre] .evc,:root[data-look=verre] .pcol,:root[data-look=verre] dialog{border-radius:22px}
@@ -638,6 +644,9 @@ select.mini{display:inline-block;width:auto;min-height:0;height:auto;padding:1px
 :root[data-look=aurore] .ph-v{background:linear-gradient(120deg,var(--accent-line),#FF8A5B);-webkit-background-clip:text;background-clip:text;color:transparent}
 :root[data-look=aurore] .ph-t{text-transform:uppercase;letter-spacing:.06em;font-weight:500}
 :root[data-look=lavande] .ph-t{font-weight:500}
+:root[data-look=nuit]{--mono:'Plus Jakarta Sans',system-ui,sans-serif;background:var(--bg)}:root[data-look=nuit] body{background:transparent;font-variant-numeric:tabular-nums}
+:root[data-look=nuit] body::before{content:'';position:fixed;inset:0;z-index:-1;pointer-events:none;background:radial-gradient(90% 45% at 0% 8%,light-dark(#D9D6FA,#2C2A78),transparent 60%),radial-gradient(80% 45% at 100% 45%,light-dark(#E6D5FB,#4A1D8F),transparent 60%),radial-gradient(100% 50% at 30% 96%,light-dark(#CCEFF3,#0F4C5C),transparent 62%),var(--bg)}
+:root[data-look=nuit] dialog,:root[data-look=nuit] .menu{background:var(--menu)}
 :root[data-look=verre]{--mono:'Plus Jakarta Sans',system-ui,sans-serif;background:var(--bg)}:root[data-look=verre] body{background:transparent;font-variant-numeric:tabular-nums}
 :root[data-look=verre] body::before{content:'';position:fixed;inset:0;z-index:-1;pointer-events:none;background:radial-gradient(110% 55% at 92% 4%,light-dark(#F7CDBE,#7E2149),transparent 58%),radial-gradient(90% 45% at 0% 40%,light-dark(#D8CFF4,#6E5A50),transparent 62%),radial-gradient(100% 55% at 75% 92%,light-dark(#CBEBE2,#5A473F),transparent 62%),var(--bg)}
 :root[data-look=verre] dialog,:root[data-look=verre] .menu{background:var(--menu)}
@@ -660,8 +669,18 @@ select.mini{display:inline-block;width:auto;min-height:0;height:auto;padding:1px
 .dsg img{display:block;width:100%;height:auto;aspect-ratio:240/420;object-fit:cover;object-position:top;border-radius:9px;border:1px solid var(--border);background:var(--soft);margin-bottom:4px}
 .dsg b{font-size:14px;font-weight:600}.dsg .lbl{font-size:12px;line-height:1.35}.dsg .on-t{font:11px var(--mono);color:var(--ink2)}
 .dsg.on{border-color:var(--ink);box-shadow:0 0 0 1px var(--ink)}
+/* ANNEAU D'OBJECTIF (en-tête) et TUILES COLORÉES PAR BUSINESS (Accueil) */
+.ph-ring{display:flex;flex-direction:column;align-items:center;gap:2px;font-size:12px;color:var(--muted);background:none;border:0;padding:0;font-family:inherit;cursor:default}
+button.ph-ring{cursor:pointer}.ph-ring svg{color:var(--ink)}
+.btiles{display:grid;grid-auto-flow:column;grid-auto-columns:minmax(118px,1fr);gap:8px;overflow-x:auto;scrollbar-width:none;padding-bottom:2px}
+.btiles::-webkit-scrollbar{display:none}
+.btile{display:flex;flex-direction:column;gap:2px;min-height:118px;padding:12px;border-radius:20px;text-decoration:none;color:light-dark(#FFFFFF,#0B0B16);background:linear-gradient(160deg,color-mix(in srgb,var(--c) 92%,#fff),color-mix(in srgb,var(--c) 62%,#000));border:1px solid rgba(255,255,255,.16)}
+.bt-n{font-size:12px;font-weight:600;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+.bt-v{font:800 18px var(--display);letter-spacing:-.02em;white-space:nowrap}
+.bt-g{margin-top:auto;display:flex;align-items:center;gap:5px;font-size:11px;line-height:1.2}
+.bt-no{opacity:.8}
 /* OÙ VA L'ARGENT : flux du mois sur l'Accueil */
-.fx-c{position:relative;margin-top:6px}
+.fx-c{position:relative;margin-top:6px;overflow-x:clip}
 .fx-c svg{position:absolute;inset:0;width:100%;height:100%;overflow:visible}
 .fx-l{position:absolute;display:flex;flex-direction:column;line-height:1.3;white-space:nowrap}
 .fx-l>*{display:block;overflow:hidden;text-overflow:ellipsis}
@@ -670,11 +689,10 @@ select.mini{display:inline-block;width:auto;min-height:0;height:auto;padding:1px
 .fx-mid,.fx-in{position:absolute;display:flex;align-items:center;justify-content:center;font:700 12px var(--display);color:var(--bg);white-space:nowrap;overflow:hidden}
 .fx-mid{left:1%;right:1%;height:26px}.fx-in{height:24px}
 .fx-on{display:block;height:20px;line-height:20px;padding:0 2px;text-align:center;white-space:nowrap;overflow:hidden;font-size:9.5px;color:var(--bg)}.fx-on>*{display:inline}.fx-on b{font:800 9.5px var(--display);color:var(--bg)}.fx-on span{font-size:9.5px;font-weight:600;color:var(--bg);opacity:.85}
-.fx-leg[hidden],.fx-leg [hidden],.fx-c [hidden]{display:none!important}
-.fx-leg{display:flex;flex-wrap:wrap;gap:6px 16px;font-size:13px;color:var(--muted);font-variant-numeric:tabular-nums}
-.fx-leg span{display:inline-flex;align-items:center;gap:6px;white-space:nowrap}
-.fx-leg i{width:10px;height:10px;border-radius:3px;flex:none}
-.fx-leg b{font-weight:700;color:var(--ink)}
+.fx-c [hidden]{display:none!important}
+.fx-hit{position:absolute;height:28px;min-width:24px;padding:0;margin:0;border:0;background:none;cursor:pointer;-webkit-tap-highlight-color:transparent;border-radius:6px}
+.fx-hit:focus-visible{outline:2px solid var(--focus);outline-offset:1px}
+.fx-tip{position:absolute;z-index:3;max-width:92%;padding:6px 10px;border-radius:10px;background:var(--ink);color:var(--bg);font:600 12px var(--sans);white-space:nowrap;overflow:hidden;text-overflow:ellipsis;box-shadow:0 6px 18px rgba(0,0,0,.3);pointer-events:none}
 .fx-foot{display:flex;flex-wrap:wrap;justify-content:space-between;gap:6px 16px;padding-top:12px;border-top:1px solid var(--rule);font-size:14px;color:var(--muted)}
 .fx-foot b{color:var(--ink);font-weight:700}
 </style>

@@ -9,10 +9,10 @@ const CLS = { 'ETF': ['#059669', '#34D399'], 'Actions': ['#2563EB', '#60A5FA'], 
 
 A.moneyFlow = (m) => {
   const src = [];
-  for (const b of S.biz) {
+  S.biz.forEach((b, i) => {
     const t = A.bizTotals(S.ops.filter((o) => o.biz === b.id), m);
-    if (t.inn > 0.5) src.push({ name: b.name, v: t.inn, c: `var(--fx${(src.length % 5) + 1})` });
-  }
+    if (t.inn > 0.5) src.push({ name: b.name, v: t.inn, c: `var(--fx${(i % 5) + 1})` });
+  });
   const out = A.bizTotals(S.ops, m).out;
   const lines = A.investFlowBy ? A.investFlowBy(m) : [];
   const buy = lines.filter((x) => x.v > 0.5), sold = -A.sum(lines.filter((x) => x.v < -0.5), (x) => x.v);
@@ -35,9 +35,12 @@ const place = (list, sum, x0 = 0, span = 100) => {
   const k = (span - G * (list.length - 1)) / sum; let x = x0;
   return list.map((it) => { const w = it.v * k, r = { ...it, x, w }; x += w + G; return r; });
 };
-const rib = (a0, b0, y0, a1, b1, y1, c, op = 0.24) => {
-  const ym = (y0 + y1) / 2, f = (n) => n.toFixed(2);
-  return `<path d="M${f(a0)},${y0} C${f(a0)},${ym} ${f(a1)},${ym} ${f(a1)},${y1} L${f(b1)},${y1} C${f(b1)},${ym} ${f(b0)},${ym} ${f(b0)},${y0} Z" style="fill:${c}" fill-opacity="${op}"></path>`;
+/* le flux est dessiné en fils fins : un fil vaut à peu près 1/70 de l'argent du mois */
+let UNIT = 1;
+const rib = (a0, b0, y0, a1, b1, y1, c, op, v) => {
+  const n = Math.max(1, Math.min(120, Math.round((v || 0) / UNIT))), ym = (y0 + y1) / 2, f = (x) => x.toFixed(2); let d = '';
+  for (let i = 0; i < n; i++) { const t = (i + 0.5) / n, x0 = a0 + t * (b0 - a0), x1 = a1 + t * (b1 - a1); d += `M${f(x0)},${y0} C${f(x0)},${ym} ${f(x1)},${ym} ${f(x1)},${y1} `; }
+  return `<path d="${d}" fill="none" style="stroke:${c}" stroke-opacity=".8" stroke-width="1.1" vector-effect="non-scaling-stroke"></path>`;
 };
 const bar = (x, y, w, h, c) => `<rect x="${x.toFixed(2)}" y="${y}" width="${Math.max(0.4, w).toFixed(2)}" height="${h}" rx="0.8" ry="3" style="fill:${c}"></rect>`;
 /* étiquette : à gauche du bloc, ou alignée sur sa fin ; coupée proprement si le bloc est étroit */
@@ -49,18 +52,23 @@ const label = (it, top, end, edge, key) => {
 const euros = (v) => Math.round(v).toLocaleString('fr-FR') + ' €';
 const onFlux = (it, top, key) => `<div class="fx-l fx-on" data-fx="${key}" style="left:${it.x.toFixed(2)}%;width:${it.w.toFixed(2)}%;top:${top}px" title="${esc(it.name)} : ${esc(A.money(it.v))}"><b>${esc(it.name)}</b> <span>${euros(it.v)}</span></div>`;
 
-/* légende du bas : seulement pour les noms qui n'ont pas la place sur le flux (A.fxFit décide après l'affichage) */
-const legend = (items) => `<div class="fx-leg" hidden>${items.map(([k, it]) => `<span data-fx="${k}" hidden><i style="background:${it.c}"></i><b>${esc(it.name)}</b> ${A.money(it.v)}</span>`).join('')}</div>`;
-A.fxFit = () => document.querySelectorAll('.card.fx').forEach((card) => {
-  const leg = card.querySelector('.fx-leg'); if (!leg) return; let any = false;
-  card.querySelectorAll('.fx-c [data-fx]').forEach((l) => {
-    l.hidden = false;
-    const over = l.classList.contains('fx-on') ? l.scrollWidth > l.clientWidth + 1 : [...l.children].some((c) => c.scrollWidth > c.clientWidth + 1);
-    l.hidden = over; any = any || over;
-    const li = leg.querySelector(`[data-fx="${l.dataset.fx}"]`); if (li) li.hidden = !over;
-  });
-  leg.hidden = !any;
+/* zone à toucher sur chaque bloc (au moins 28 px de haut) : affiche son nom, son montant et sa part */
+const hit = (it, y, h, total, what) => `<button type="button" class="fx-hit" data-act="fx-tip" data-tip="${esc(it.name + ' · ' + A.money(it.v) + ' · ' + Math.round(it.v / total * 100) + ' % ' + what)}" aria-label="${esc(it.name + ' : ' + A.money(it.v))}" style="${it.x + it.w > 90 ? `right:${Math.max(0, 100 - it.x - it.w).toFixed(2)}%` : `left:${it.x.toFixed(2)}%`};width:${it.w.toFixed(2)}%;top:${y + h / 2 - 14}px"></button>`;
+/* un nom qui ne tient pas dans sa place est simplement masqué : on le retrouve en touchant le bloc */
+A.fxFit = () => document.querySelectorAll('.card.fx .fx-c [data-fx]').forEach((l) => {
+  l.hidden = false;
+  l.hidden = l.classList.contains('fx-on') ? l.scrollWidth > l.clientWidth + 1 : [...l.children].some((c) => c.scrollWidth > c.clientWidth + 1);
 });
+let tipT = 0;
+A.acts['fx-tip'] = (el) => {
+  const box = el.closest('.fx-c'), tip = box && box.querySelector('.fx-tip'); if (!tip) return;
+  tip.textContent = el.dataset.tip; tip.hidden = false;
+  const bw = box.clientWidth, cx = el.offsetLeft + el.offsetWidth / 2, tw = tip.offsetWidth;
+  tip.style.left = Math.max(0, Math.min(bw - tw, cx - tw / 2)) + 'px';
+  tip.style.top = Math.max(-6, el.offsetTop - tip.offsetHeight - 2) + 'px';
+  clearTimeout(tipT); tipT = setTimeout(() => { tip.hidden = true; }, 3200);
+};
+document.addEventListener('click', (e) => { if (!e.target.closest('.fx-hit')) document.querySelectorAll('.fx-tip').forEach((t) => { t.hidden = true; }); });
 const prevPaint = A.afterPaint;
 A.afterPaint = () => { if (prevPaint) prevPaint(); A.fxFit(); };
 let fitT = 0; window.addEventListener('resize', () => { clearTimeout(fitT); fitT = setTimeout(A.fxFit, 120); });
@@ -75,17 +83,17 @@ A.fluxCard = (m) => {
   const midD = (() => { let x = 1; const k = 98 / f.total; return f.dst.map((d) => { const r = { x, w: d.v * k }; x += r.w; return r; }); })();
   let svg = '', lab = '';
   /* étage 1 → total */
-  let mx = 1; const km = 98 / f.total;
-  src.forEach((s) => { const w = s.v * km; svg += rib(s.x, s.x + s.w, y1 + 12, mx, mx + w, ym, s.c); mx += w; });
+  let mx = 1; const km = 98 / f.total; UNIT = Math.max(f.total / 70, 0.01);
+  src.forEach((s) => { const w = s.v * km; svg += rib(s.x, s.x + s.w, y1 + 12, mx, mx + w, ym, s.c, 0, s.v); mx += w; });
   /* total → sorties, investi, gardé */
-  dst.forEach((d, j) => { svg += rib(midD[j].x, midD[j].x + midD[j].w, ym + 26, d.x, d.x + d.w, y3, d.c, 0.15); });
+  dst.forEach((d, j) => { svg += rib(midD[j].x, midD[j].x + midD[j].w, ym + 26, d.x, d.x + d.w, y3, d.c, 0, d.v); });
   /* investi → lignes du portefeuille */
   const inv = dst.find((d) => d.k === 'inv'); let pl = [];
   if (deep && inv) {
     pl = pl0; let a = inv.x; const ki = inv.w / f.inv;
-    pl.forEach((p) => { const w = p.v * ki; svg += rib(a, a + w, y3 + 24, p.x, p.x + p.w, y4, p.c, 0.3); a += w; });
+    pl.forEach((p) => { const w = p.v * ki; svg += rib(a, a + w, y3 + 24, p.x, p.x + p.w, y4, p.c, 0, p.v); a += w; });
   }
-  src.forEach((s, i) => { svg += bar(s.x, y1, s.w, 12, s.c); lab += label(s, top - 40, i === src.length - 1 && i > 0, false, 's' + i); });
+  src.forEach((s, i) => { svg += bar(s.x, y1, s.w, 12, s.c); lab += label(s, top - 40, i === src.length - 1 && i > 0, false, 's' + i) + hit(s, y1, 12, f.total, 'de l’argent du mois'); });
   svg += bar(1, ym, 98, 26, 'var(--ink)');
   lab += `<div class="fx-mid" style="top:${ym}px">Argent du mois · ${A.money(f.total)}</div>`;
   dst.forEach((d, j) => {
@@ -93,11 +101,12 @@ A.fluxCard = (m) => {
     svg += bar(d.x, y3, d.w, tall ? 24 : 12, d.c);
     if (tall) { if (d.w >= 16) lab += `<div class="fx-in" style="left:${d.x.toFixed(2)}%;width:${d.w.toFixed(2)}%;top:${y3}px">${d.w >= 30 ? `Investi · ${A.money(d.v)}` : 'Investi'}</div>`; }
     else lab += label(d, y3 + 18, j === dst.length - 1 && j > 0, j === 0 || j === dst.length - 1);
+    lab += hit(d, y3, tall ? 24 : 12, f.total, 'de l’argent du mois');
   });
-  pl.forEach((p, i) => { svg += bar(p.x, y4, p.w, 20, p.c); lab += onFlux(p, y4, 'p' + i); });
+  pl.forEach((p, i) => { svg += bar(p.x, y4, p.w, 20, p.c); lab += onFlux(p, y4, 'p' + i) + hit(p, y4, 20, f.inv, 'de l’investi'); });
   const aria = `Flux de ${month} : ` + f.src.map((s) => `${s.name} ${A.money(s.v)}`).join(', ') + ` ; vers ` + f.dst.map((d) => `${d.name} ${A.money(d.v)}`).join(', ') + (deep ? ` ; investi dans ` + f.pl.map((p) => `${p.name} ${A.money(p.v)}`).join(', ') : '');
   const sum = A.investSummary ? A.investSummary() : null;
   const foot = `<div class="fx-foot"><span>Investi en ${esc(month)} <b>${A.money(f.inv)}</b></span>${sum && sum.value ? `<span>Portefeuille <b>${A.money(sum.value, false, sum.cur)}</b> <span class="${A.cls(sum.perf)}">${sum.perf >= 0 ? '+' : '−'}${Math.abs(sum.perf * 100).toFixed(1).replace('.', ',')} %</span></span>` : ''}</div>`;
-  return `<section class="card fx">${head}<div class="fx-c" style="height:${H}px" role="img" aria-label="${esc(aria)}"><svg viewBox="0 0 100 ${H}" preserveAspectRatio="none" aria-hidden="true">${svg}</svg>${lab}</div>${legend(src.map((x, i) => ['s' + i, x]).concat(pl.map((x, i) => ['p' + i, x])))}${foot}</section>`;
+  return `<section class="card fx">${head}<div class="fx-c" style="height:${H}px" role="img" aria-label="${esc(aria)}"><svg viewBox="0 0 100 ${H}" preserveAspectRatio="none" aria-hidden="true">${svg}</svg>${lab}<div class="fx-tip" role="status" hidden></div></div>${foot}</section>`;
 };
 })();
