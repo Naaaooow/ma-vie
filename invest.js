@@ -6,6 +6,23 @@ const STAT = { paid: ['Reçu', 'ok'], confirmed: ['Confirmé', 'acc'], estimated
 const EVK = { resultats: 'Résultats', ag: 'Assemblée générale', autre: 'Autre' };
 const tickId = (t) => String(t || '').trim().toUpperCase().replace(/[^A-Z0-9_.~:@+-]/g, '_').replace(/^\.+$/, '_') || '_';
 const inst = (t) => A.get('instruments', tickId(t));
+/* classe d'actif : choisie à la main sur le titre, sinon devinée (portefeuille crypto, nom, secteur) */
+const CLASSES = ['Actions', 'ETF', 'Crypto', 'Obligations', 'Private equity', 'Matières premières', 'Immobilier', 'Monétaire', 'Autre'];
+const CRYPTO = /^(BTC|XBT|ETH|SOL|XRP|ADA|DOT|DOGE|AVAX|LINK|LTC|BNB|MATIC|POL|ATOM|TRX|SHIB|UNI|XLM|ALGO|NEAR|APT|ARB|OP|SUI|TON|PEPE|USDT|USDC|DAI|EURC)([-_.]?(USD|EUR|USDT))?$/;
+const guessClass = (k) => {
+  const i = inst(k);
+  if (CRYPTO.test(k) || S.trades.some((t) => tickId(t.ticker) === k && A.get('wallets', t.wallet)?.type === 'Crypto')) return 'Crypto';
+  const n = ((i && i.name) || '') + ' ' + ((i && i.sector) || '');
+  if (/private equity|\bFCPR\b|\bFCPI\b|\bFIP\b|\bLBO\b/i.test(n)) return 'Private equity';
+  if (/obligat|\bbonds?\b|treasury|\bOAT\b|aggregate|govt|government/i.test(n)) return 'Obligations';
+  if (/\bETC\b|physical (gold|silver)|or physique|matières premières/i.test(n) && /\bETC\b|physical|physique|\bETF\b|UCITS/i.test(n)) return 'Matières premières';
+  if (/\bSCPI\b|\bOPCI\b/i.test(n)) return 'Immobilier';
+  if (/monétaire|money market/i.test(n)) return 'Monétaire';
+  if (/\bETF\b|UCITS|ishares|amundi|lyxor|vanguard|spdr|xtrackers|invesco|indice \(etf\)|\bMSCI\b|S&P 500/i.test(n)) return 'ETF';
+  return 'Actions';
+};
+const assetClass = (t) => { const k = tickId(t), i = inst(k); return (i && CLASSES.includes(i.cls)) ? i.cls : guessClass(k); };
+A.assetClass = assetClass;
 const cfg = () => A.setting('invest');
 const rate = () => cfg().usdPerEur;
 const disp = () => cfg().display || 'EUR';
@@ -117,9 +134,9 @@ A.investCurve = () => { const to = disp(), out = []; if (!S.trades.length) retur
   for (let k = -11; k <= 0; k++) { const m = A.monthAdd(A.TODAY.slice(0, 7), k), end = k === 0 ? A.TODAY : A.addDays(A.monthAdd(m, 1) + '-01', -1); out.push({ m, v: valueAt(S.trades, end, to).v }); }
   return out; };
 A.investedIn = (m) => { const to = disp(); return { v: A.sum(S.trades.filter((t) => (t.date || '').slice(0, 7) === m), (t) => flow(t, to)), cur: to }; };
-/* argent placé dans le mois, ligne par ligne, en euros (achats moins ventes) : sert au flux de l'Accueil */
-A.investFlowBy = (m) => { const by = {}; for (const t of S.trades) { if ((t.date || '').slice(0, 7) !== m) continue; const k = tickId(t.ticker); by[k] = (by[k] || 0) + flow(t, 'EUR'); }
-  return Object.entries(by).map(([k, v]) => ({ k, name: inst(k)?.name || k, v })).sort((a, b) => b.v - a.v); };
+/* argent placé dans le mois, par classe d'actif (actions, ETF, crypto…), en euros, achats moins ventes : sert au flux de l'Accueil */
+A.investFlowBy = (m) => { const by = {}; for (const t of S.trades) { if ((t.date || '').slice(0, 7) !== m) continue; const c = assetClass(t.ticker); by[c] = (by[c] || 0) + flow(t, 'EUR'); }
+  return Object.entries(by).map(([k, v]) => ({ k, name: k, v })).sort((a, b) => b.v - a.v); };
 A.investSummary = () => { const s = stats(S.trades, disp()); return { ...s, cur: disp(), wallets: S.wallets.length }; };
 
 /* ---------- morceaux d'écran ---------- */
@@ -222,7 +239,7 @@ function overview() {
     more: [['inv-refresh', 'Actualiser les prix'], ['inv-prices', 'Saisir un prix à la main'], ['div-new', '+ Dividende'], '-', ['inv-cur', to === 'USD' ? 'Afficher en euros' : 'Afficher en dollars', to === 'USD' ? 'EUR' : 'USD'], ['wal-new', '+ Nouveau portefeuille']] });
   const by = (f) => { const m = {}; lines.forEach((l) => (m[f(l)] = (m[f(l)] || 0) + l.valTo)); return Object.entries(m).sort((a, b) => b[1] - a[1]).map(([name, v]) => ({ name, v })); };
   const split = A.ui('split', 'p');
-  const splitRows = split === 'p' ? S.wallets.map((w) => ({ name: w.name, v: stats(S.trades.filter((t) => t.wallet === w.id), to).value })).filter((x) => x.v > 0) : by(split === 's' ? (l) => l.sector : (l) => l.country);
+  const splitRows = split === 'p' ? S.wallets.map((w) => ({ name: w.name, v: stats(S.trades.filter((t) => t.wallet === w.id), to).value })).filter((x) => x.v > 0) : by(split === 'k' ? (l) => assetClass(l.ticker) : split === 's' ? (l) => l.sector : (l) => l.country);
   const wrows = S.wallets.slice().sort((a, b) => (a.created || '').localeCompare(b.created || '')).map((w) => {
     const trs = S.trades.filter((t) => t.wallet === w.id), s = stats(trs, w.currency), d = divSum(divsOf(w.id), w.currency, last365);
     return `<tr><td><div style="display:flex;gap:12px;align-items:center"><span class="av">${esc((w.name || '?')[0])}</span><div><a href="#pf-${esc(w.id)}" style="font-weight:600;color:var(--ink)">${esc(w.name)}</a><div class="lbl" style="font-size:12px">${esc(w.type || '')} · ${s.lines.length} position${s.lines.length > 1 ? 's' : ''} · ${esc(w.currency)}</div></div></div></td>
@@ -234,7 +251,7 @@ function overview() {
   ${evoCard(S.trades, to, 'Évolution globale')}
   ${heatCards(S.trades, to)}
   <div class="row">
-    <section class="card"><div class="head" style="align-items:center"><h2 class="h">Répartition</h2>${A.seg('split', [['p', 'Portefeuilles'], ['s', 'Secteurs'], ['g', 'Géographie']], split)}</div>${A.donut(splitRows, String(splitRows.length), { p: 'portefeuilles', s: 'secteurs', g: 'pays' }[split])}</section>
+    <section class="card"><div class="head" style="align-items:center;flex-wrap:wrap;gap:10px"><h2 class="h">Répartition</h2>${A.seg('split', [['p', 'Comptes'], ['k', 'Classes'], ['s', 'Secteurs'], ['g', 'Pays']], split)}</div>${A.donut(splitRows, String(splitRows.length), { p: 'portefeuilles', k: 'classes', s: 'secteurs', g: 'pays' }[split])}</section>
     <section class="card"><div class="head" style="align-items:center"><h2 class="h">Positions</h2>${A.seg('pos', [['ring', 'Anneau'], ['map', 'Carte']], A.ui('pos', 'ring'))}</div>${lines.length ? posVisual(lines, to) : '<p class="lbl">Ajoute une transaction pour voir tes positions</p>'}</section>
   </div>
   <div class="row">${perfCard(lines)}${moveCard(lines)}</div>
@@ -427,10 +444,11 @@ function formInst(k) {
   const i = inst(k) || { ticker: k };
   A.open('Titre ' + esc(k), `${A.field('Nom de la société', `<input name="name" value="${esc(i.name || '')}" maxlength="80">`)}
   <div class="two">${A.field('Secteur', `<input name="sector" list="secList" value="${esc(i.sector || '')}" maxlength="40"><datalist id="secList">${sectors().map((x) => `<option value="${esc(x)}">`).join('')}</datalist>`)}${A.field('Pays', `<input name="country" list="cnList" value="${esc(i.country || '')}" maxlength="40"><datalist id="cnList">${countries().map((x) => `<option value="${esc(x)}">`).join('')}</datalist>`)}</div>
+  ${A.field('Classe d’actif', `<select name="cls">${A.options([['', 'Automatique : ' + guessClass(tickId(k))]].concat(CLASSES.map((x) => [x, x])), CLASSES.includes(i.cls) ? i.cls : '')}</select>`)}
   <div class="two">${A.field('Prix actuel', `<input name="price" inputmode="decimal" value="${esc(A.dec(i.price))}">`)}${A.field('Devise', `<select name="currency">${A.options([['EUR', '€ Euro'], ['USD', '$ Dollar']], i.currency || 'EUR')}</select>`)}</div>`, (f) => {
     const p = f.price ? A.num(f.price) : i.price; if (f.price && !(p > 0)) return 'Prix invalide.';
     const base = i.id ? A.strip(i) : { ticker: k, history: [] };
-    const nd = { ...base, name: f.name.trim() || k, sector: f.sector.trim(), country: f.country.trim(), currency: f.currency };
+    const nd = { ...base, name: f.name.trim() || k, sector: f.sector.trim(), country: f.country.trim(), currency: f.currency, cls: CLASSES.includes(f.cls) ? f.cls : '' };
     if (p !== i.price) { nd.price = p; nd.priceDate = A.TODAY; nd.history = addHist(base.history, A.TODAY, p); }
     A.put('instruments', tickId(k), nd);
   });
