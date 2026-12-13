@@ -557,6 +557,9 @@ select.mini{display:inline-block;width:auto;min-height:0;height:auto;padding:1px
 :root[data-look=nuit] .ph{border-radius:36px}
 :root[data-look=nuit] .btn,:root[data-look=nuit] .chip,:root[data-look=nuit] input,:root[data-look=nuit] select,:root[data-look=nuit] textarea,:root[data-look=nuit] .nav,:root[data-look=nuit] .note,:root[data-look=nuit] .banner,:root[data-look=nuit] .pcard,:root[data-look=nuit] .ph-chip{border-radius:999px}
 :root[data-look=nuit] .seg,:root[data-look=nuit] .segb,:root[data-look=nuit] .tabs,:root[data-look=nuit] .menu{border-radius:18px}
+/* interrupteurs : la pastille choisie suit l'arrondi du cadre, avec le même espace tout autour */
+:root[data-look=nuit] .segb{border-radius:999px;padding:3px;gap:2px}:root[data-look=nuit] .segb button,:root[data-look=nuit] .segb a{border-radius:999px;padding:0 14px}
+:root[data-look=nuit] .seg span{border-radius:14px}
 :root[data-look=nuit]{--mono:'Plus Jakarta Sans',system-ui,sans-serif;background:var(--bg)}:root[data-look=nuit] body{background:transparent;font-variant-numeric:tabular-nums}
 :root[data-look=nuit] body::before{content:'';position:fixed;inset:0;z-index:-1;pointer-events:none;background:radial-gradient(90% 45% at 0% 8%,light-dark(#D9D6FA,#2C2A78),transparent 60%),radial-gradient(80% 45% at 100% 45%,light-dark(#E6D5FB,#4A1D8F),transparent 60%),radial-gradient(100% 50% at 30% 96%,light-dark(#CCEFF3,#0F4C5C),transparent 62%),var(--bg)}
 :root[data-look=nuit] dialog,:root[data-look=nuit] .menu{background:var(--menu)}
