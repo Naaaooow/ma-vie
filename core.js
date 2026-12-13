@@ -451,23 +451,12 @@ const applyTheme = (t) => { if (t) document.documentElement.dataset.theme = t; t
 /* couleurs de nuit gardées par défaut (demandé) : passées une fois en sombre sur chaque appareil ; le bouton Mode clair reste là */
 try { if (localStorage.getItem('night-v') !== '1') { localStorage.setItem('theme', 'dark'); localStorage.setItem('night-v', '1'); } } catch (e) {}
 try { applyTheme(localStorage.getItem('theme')); } catch (e) { applyTheme(null); }
-/* thèmes : couleurs, police et formes ; choisis sur chaque appareil, comme le mode clair ou sombre */
-A.LOOKS = [["", "Néon", "Noir profond et vert acide, le thème d’origine"], ["flux", "Flux", "Gris bleuté et encre, police Plus Jakarta, flux colorés"], ["nuit", "Nuit", "Indigo, violet et bleu pétrole, cartes en verre sombre (clair : lavande givrée)"], ["verre", "Verre", "Fond brun fumé et lueur rose, cartes en verre (clair : pastel givré)"], ["encre", "Encre", "Bleu électrique, titres à empattements"], ["terre", "Terre cuite", "Brun chaud et terracotta, police humaniste"], ["foret", "Forêt", "Vert mousse, formes arrondies"], ["mono", "Monochrome", "Noir et blanc, angles droits"], ["terminal", "Terminal", "Ambre sur noir, tout en chasse fixe"], ["lavande", "Lavande", "Lilas doux, boutons en pastille"], ["ocean", "Océan", "Sarcelle profonde, police géométrique"], ["rose", "Rose", "Rose vif, titres façon magazine"], ["gazette", "Gazette", "Journal : tout en empattements, filets et encre rouge"], ["aurore", "Aurore", "Nuit indigo, dégradé du violet à l’orangé"]];
+/* style de l'appli : couleurs Nuit sur la mise en page Verre (choisi sur la planche de maquettes). Fixé : seul le mode clair / sombre se change */
 const barColor = () => requestAnimationFrame(() => { const el = document.querySelector('.side') || document.body; const col = getComputedStyle(el).backgroundColor; document.querySelectorAll('meta[name=theme-color]').forEach((m) => m.setAttribute('content', col)); });
-/* le style Flux, choisi sur la planche de maquettes : appliqué une fois sur chaque appareil, modifiable ensuite dans Réglages */
-try { if (localStorage.getItem('style-v') !== '3') { localStorage.setItem('look', 'nuit'); localStorage.setItem('design', 'verre'); localStorage.setItem('style-v', '3'); } } catch (e) {} /* style Nuit + Couleurs, choisi sur la planche (avant : Flux) */
-const applyLook = (l) => { const r = document.documentElement; if (l && A.LOOKS.some((x) => x[0] === l)) r.dataset.look = l; else delete r.dataset.look; };
-try { applyLook(localStorage.getItem('look') || ''); } catch (e) {}
-A.look = () => document.documentElement.dataset.look || '';
-/* mises en page : structure de l'appli (menu, en-tête, blocs), indépendante des couleurs */
-A.DESIGNS = [["", "Classique", "Menu à gauche, en-tête centré dans un panneau"], ["flux", "Flux", "En-tête posé sans cadre, gros chiffre, cartes arrondies, menu en pastille sombre"], ["verre", "Verre", "Cartes en verre dépoli, en-tête sombre mis en avant, menu en verre flou"], ["editorial", "Éditorial", "Une de journal : grand titre, filets, tout à gauche"], ["dock", "Dock", "Appli de poche : menu en pastille flottante, en-tête en couleur"], ["bento", "Bento", "Mosaïque : l’en-tête en grand carré, chaque chiffre en tuile"], ["console", "Console", "Rail à gauche, l’en-tête reste fixé pendant que tu défiles"], ["brutal", "Brutaliste", "Gros traits noirs, ombres franches, capitales"], ["compact", "Compact", "Dense : en-tête sur une ligne, chiffres en bande"], ["fil", "Fil", "Chronologie : une ligne relie chaque bloc"], ["affiche", "Affiche", "Le chiffre du moment en très grand, sur toute la largeur"], ["ascii", "Terminal", "Chasse fixe, pointillés, crochets et invite de commande"], ["ios", "iOS", "Comme une appli de l’iPhone : grands titres, groupes arrondis"]];
-const applyDesign = (d) => { const r = document.documentElement; if (d && A.DESIGNS.some((x) => x[0] === d)) r.dataset.design = d; else delete r.dataset.design; };
-try { applyDesign(localStorage.getItem('design') || ''); } catch (e) {}
-A.design = () => document.documentElement.dataset.design || '';
-A.setDesign = (d) => { A.smooth(() => { applyDesign(d); A.render(); }); try { localStorage.setItem('design', d || ''); } catch (e) {} setTimeout(barColor, 80); window.scrollTo(0, 0); };
+document.documentElement.dataset.look = 'nuit'; document.documentElement.dataset.design = 'verre';
+try { ['look', 'design', 'style-v'].forEach((k) => localStorage.removeItem(k)); } catch (e) {}
 A.isDark = () => isDark();
-A.setLook = (l) => { A.smooth(() => { applyLook(l); A.render(); }); try { localStorage.setItem('look', l || ''); } catch (e) {} setTimeout(barColor, 60); };
-if (A.look()) setTimeout(barColor, 0);
+setTimeout(barColor, 0);
 themeBtn.addEventListener('click', () => { const t = isDark() ? 'light' : 'dark'; A.smooth(() => applyTheme(t)); try { localStorage.setItem('theme', t); } catch (e) {} setTimeout(barColor, 60); });
 
 A.start = () => { A.render(); connect(); };
