@@ -69,13 +69,24 @@ const prevPaint = A.afterPaint;
 A.afterPaint = () => { if (prevPaint) prevPaint(); A.fxFit(); };
 let fitT = 0; window.addEventListener('resize', () => { clearTimeout(fitT); fitT = setTimeout(A.fxFit, 120); });
 
+const fluxFirst = () => { let d = ''; for (const o of S.ops) if (o.date && (!d || o.date < d)) d = o.date; for (const t of S.trades) if (t.date && (!d || t.date < d)) d = t.date; return d; };
+A.acts['fx-nav'] = (el) => {
+  const d = +el.dataset.d, yr = A.ui('fxp', 'm') === 'y', now = A.TODAY.slice(0, 7);
+  let t = d === 0 ? now : A.monthAdd(A.ui('fxm', S.month), yr ? 12 * d : d); if (t > now) t = now;
+  S.ui.fxm = t; A.render();
+};
 A.fluxCard = (m) => {
-  /* sur le mois affiché, ou sur toute son année (interrupteur Année / Mois) */
-  const yr = A.ui('fxp', 'm') === 'y', P = yr ? m.slice(0, 4) : m;
-  const f = A.moneyFlow(P), month = yr ? P : A.monthName(m), ofP = yr ? 'de l’année' : 'du mois';
+  /* sur un mois, ou sur toute une année (interrupteur Année / Mois) ; les flèches remontent dans le temps sans changer le reste de l'accueil */
+  const now = A.TODAY.slice(0, 7), yr = A.ui('fxp', 'm') === 'y';
+  let cm = A.ui('fxm', m); if (cm > now) cm = now;
+  const P = yr ? cm.slice(0, 4) : cm, isNow = yr ? P === now.slice(0, 4) : cm === now;
+  const f = A.moneyFlow(P), month = yr ? P : A.monthName(cm), ofP = yr ? 'de l’année' : 'du mois';
+  const first = fluxFirst(), prevP = yr ? String(+P - 1) : A.monthAdd(cm, -1);
+  const noPrev = !first || prevP < first.slice(0, yr ? 4 : 7);
   const sw = A.seg('fxp', [['y', 'Année'], ['m', 'Mois']], yr ? 'y' : 'm');
-  const head = `<div class="head fx-head"><div><h2 class="h">Où va l’argent</h2><p class="lbl">${esc(month.replace(/^./, (c) => c.toUpperCase()))} : d’où il vient, où il part, jusqu’à ton portefeuille</p></div>${sw}</div>`;
-  if (f.total < 1) return `<section class="card fx">${head}<p class="lbl" style="margin:0">Rien n’a encore bougé en ${esc(month)}. Dès qu’une opération ou un achat est noté, le flux s’affiche ici.</p></section>`;
+  const nav = `<div class="bar fx-nav"><button class="btn sm" type="button" data-act="fx-nav" data-d="-1" aria-label="${yr ? 'Année précédente' : 'Mois précédent'}"${noPrev ? ' disabled' : ''}>‹</button><strong style="min-width:${yr ? 52 : 128}px;text-align:center">${esc(yr ? P : A.monthLong(cm))}</strong><button class="btn sm" type="button" data-act="fx-nav" data-d="1" aria-label="${yr ? 'Année suivante' : 'Mois suivant'}"${isNow ? ' disabled' : ''}>›</button>${isNow ? '' : `<button class="btn ghost sm" type="button" data-act="fx-nav" data-d="0">${yr ? 'Cette année' : 'Ce mois-ci'}</button>`}</div>`;
+  const head = `<div class="head fx-head"><div><h2 class="h">Où va l’argent</h2><p class="lbl">D’où il vient, où il part, jusqu’à ton portefeuille</p></div><div class="fx-ctl">${sw}${nav}</div></div>`;
+  if (f.total < 1) return `<section class="card fx">${head}<p class="lbl" style="margin:0">Rien n’a ${isNow ? 'encore ' : ''}bougé en ${esc(yr ? P : A.monthLong(cm).toLowerCase())}.${isNow ? ' Dès qu’une opération ou un achat est noté, le flux s’affiche ici.' : ''}</p></section>`;
   const deep = f.inv > 0.5 && f.pl.length > 0;
   const src = place(f.src, f.total), dst = place(f.dst, f.total), pl0 = deep ? place(f.pl, f.inv) : [];
   /* d'où vient l'argent : des cases avec le nom écrit dedans, comme les étages du bas */
