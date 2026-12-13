@@ -1,6 +1,6 @@
 /* Ma vie — « Où va l'argent » : le flux du mois, des business jusqu'au portefeuille.
-   Étage 1 : d'où vient l'argent (chaque business, les ventes ; ce qu'ils ne couvrent pas compte comme une perte).
-   Étage 2 : le total du mois. Étage 3 : sorties, investi, gardé. Étage 4 : où l'investi est placé. */
+   Étage 1 : d'où vient l'argent (chaque business, les ventes ; ce qu'ils ne couvrent pas vient des économies).
+   Étage 2 : le total du mois. Étage 3 : perte, investi, gardé. Étage 4 : où l'investi est placé. */
 (() => {
 const A = window.App, S = A.S, esc = A.esc;
 
@@ -18,10 +18,10 @@ A.moneyFlow = (m) => {
   const buy = lines.filter((x) => x.v > 0.5), sold = -A.sum(lines.filter((x) => x.v < -0.5), (x) => x.v);
   if (sold > 0.5) src.push({ name: 'Ventes', v: sold, c: 'var(--fx-sell)' });
   const inv = A.sum(buy, (x) => x.v), inn = A.sum(src, (x) => x.v), need = out + inv;
-  /* ce que les business n'ont pas couvert ce mois-ci compte comme une perte (demandé) */
-  if (need > inn + 0.5) src.push({ name: 'Perte', v: need - inn, c: 'light-dark(#DC2626,#F87171)', loss: true });
+  /* ce que les business n'ont pas couvert ce mois-ci vient des économies (demandé) */
+  if (need > inn + 0.5) src.push({ name: 'Économie', v: need - inn, c: 'light-dark(#65A30D,#A3E635)', save: true });
   const total = Math.max(inn, need), dst = [];
-  if (out > 0.5) dst.push({ k: 'out', name: 'Sorties', v: out, c: 'var(--fx-ch)' });
+  if (out > 0.5) dst.push({ k: 'out', name: 'Perte', v: out, c: 'light-dark(#DC2626,#F87171)' });
   if (inv > 0.5) dst.push({ k: 'inv', name: 'Investi', v: inv, c: 'var(--fx-inv)' });
   if (inn - need > 0.5) dst.push({ k: 'keep', name: 'Gardé', v: inn - need, c: 'var(--fx-keep)' });
   let pl = buy.map((x) => ({ name: x.name, v: x.v }));
