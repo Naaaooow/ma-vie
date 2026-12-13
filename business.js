@@ -116,6 +116,7 @@ function page(id) {
   ${kpis(ops)}
   <div class="row">${chart(ops)}${actions(id)}</div>
   ${journal(ops)}${notes(id)}
+  ${A.recurCard ? A.recurCard(id) : ''}
   ${gerer(b, ops)}`;
 }
 function gerer(b, ops) {
@@ -138,11 +139,13 @@ function formOp(op, kind) {
   ${A.field('Libellé', `<input name="label" value="${esc(o.label || '')}" placeholder="Ex. Trade NVDA, frais de plateforme" maxlength="120">`)}
   ${A.field('Montant (€)', `<input name="amount" inputmode="decimal" value="${esc(A.dec(o.amount))}" placeholder="0,00">`, ' id="amtWrap"')}
   ${A.field('Durée (heures)', `<input name="hours" inputmode="decimal" value="${esc(A.dec(o.hours))}" placeholder="Ex. 1,5">`, ' id="hWrap"')}
-  ${A.field('Note', `<input name="note" value="${esc(o.note || '')}" placeholder="Facultatif" maxlength="300">`)}`, (f) => {
+  ${A.field('Note', `<input name="note" value="${esc(o.note || '')}" placeholder="Facultatif" maxlength="300">`)}
+  ${A.recurFields ? A.recurFields(op) : ''}`, (f) => {
     if (!f.date) return 'Choisis une date.';
     const data = { ...(op ? A.strip(op) : {}), kind: f.kind, date: f.date, biz: f.biz, label: f.label.trim(), note: f.note.trim(), created: o.created || A.now() };
     if (f.kind === 'time') { const h = A.num(f.hours); if (!(h > 0)) return 'Indique une durée en heures, par exemple 1,5.'; data.hours = Math.round(h * 100) / 100; delete data.amount; }
     else { const a = A.num(f.amount); if (!(a > 0)) return 'Indique un montant positif. Choisis « Sortie » pour une perte ou un frais.'; data.amount = Math.round(a * 100) / 100; delete data.hours; }
+    if (A.recurApply) { const e = A.recurApply(f, data, op); if (e) return e; }
     A.put('ops', op ? op.id : A.uid(), data);
     if (!op) A.toast('Opération ajoutée');
   }, op ? 'Enregistrer' : 'Ajouter');

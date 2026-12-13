@@ -128,6 +128,7 @@ A.tradingPage = (b) => {
   ${accounts}
   <div class="row">${charges}${plan}</div>
   <div class="row">${A.bizActions(id)}${A.bizNotes(id, 'Process et règles', 'Ta routine, tes règles de risque, ce qui doit rester vrai quoi qu’il arrive')}</div>
+  ${A.recurCard ? A.recurCard(id) : ''}
   ${ledger}
   <section class="card" id="gerer" tabindex="-1"><div><h2 class="h">Gérer ce business</h2><p class="lbl">Créé le ${esc(A.dayLabel((b.created || '').slice(0, 10)))} · ${ops.length} saisie${ops.length > 1 ? 's' : ''} · ${list.length} compte${list.length > 1 ? 's' : ''}</p></div>
     <div class="bar"><button class="btn" type="button" data-act="biz-edit" data-id="${esc(id)}">Renommer, statut ou modèle</button><button class="btn" type="button" data-act="tb-cfg" data-id="${esc(id)}">Impôts, objectif et limites</button><button class="btn" type="button" data-act="biz-archive" data-id="${esc(id)}">${archived ? 'Réactiver' : 'Archiver'}</button><button class="btn ghost" type="button" data-act="biz-del" data-id="${esc(id)}" style="color:var(--loss)">Supprimer</button></div></section>`;
@@ -153,7 +154,8 @@ function formEntry(op, type) {
   ${A.field('<span id="trAmtL">Montant (€)</span>', `<input name="amount" inputmode="decimal" value="${esc(amt0 === '' ? '' : A.dec(amt0))}" placeholder="0,00">`, ' id="trAmt"')}
   ${A.field('Durée (heures)', `<input name="hours" inputmode="decimal" value="${esc(A.dec(o.hours))}" placeholder="Ex. 2">`, ' id="trH"')}
   ${A.field('Catégorie', `<select name="ccat">${A.options(CHARGES, o.ccat || 'abonnement')}</select>`, ' id="trCat"')}
-  ${A.field('Libellé', `<input name="label" value="${esc(o.label || '')}" placeholder="Facultatif, ex. TradingView, payout novembre" maxlength="120">`)}`, (f) => {
+  ${A.field('Libellé', `<input name="label" value="${esc(o.label || '')}" placeholder="Facultatif, ex. TradingView, payout novembre" maxlength="120">`)}
+  ${A.recurFields ? A.recurFields(op) : ''}`, (f) => {
     if (!f.date) return 'Choisis une date.';
     const t = f.ttype, acc = f.acct ? A.get('accounts', f.acct) : null;
     const data = { biz: b.id, date: f.date, label: f.label.trim(), acct: f.acct || '', created: o.created || A.now() };
@@ -171,6 +173,7 @@ function formEntry(op, type) {
       else if (t === 'in') Object.assign(data, { kind: 'in', amount: r });
       else Object.assign(data, { kind: t, amount: r });
     }
+    if (A.recurApply) { const e = A.recurApply(f, data, op); if (e) return e; }
     A.put('ops', op ? op.id : A.uid(), data);
     if (!op) A.toast('Saisie ajoutée');
   }, op ? 'Enregistrer' : 'Ajouter');

@@ -562,6 +562,13 @@ select.mini{display:inline-block;width:auto;min-height:0;height:auto;padding:1px
 :root[data-look=nuit] dialog,:root[data-look=nuit] .menu{background:var(--menu)}
 
 
+/* SE RÉPÈTE (formulaires de saisie) */
+.rep-row{display:flex;align-items:center;justify-content:space-between;gap:14px;cursor:pointer}
+.rep-row>span:first-child{display:flex;flex-direction:column;gap:2px}.rep-row .lbl{font-size:12px}
+/* champ date : aligné à gauche et jamais plus large que les autres (Safari iPhone le centre et l'élargit) */
+input[type=date]{-webkit-appearance:none;appearance:none;display:block;width:100%;min-width:0;max-width:100%;text-align:left}
+input[type=date]::-webkit-date-and-time-value{text-align:left;margin:0}
+input[type=date]::-webkit-datetime-edit{padding:0}
 /* ANNEAU D'OBJECTIF (en-tête) et TUILES COLORÉES PAR BUSINESS (Accueil) */
 .ph-ring{display:flex;flex-direction:column;align-items:center;gap:2px;font-size:12px;color:var(--muted);background:none;border:0;padding:0;font-family:inherit;cursor:default}
 button.ph-ring{cursor:pointer}.ph-ring svg{color:var(--ink)}
@@ -618,6 +625,7 @@ button.ph-ring{cursor:pointer}.ph-ring svg{color:var(--ink)}
 <script src="import.js"></script>
 <script src="goals.js"></script>
 <script src="flux.js"></script>
+<script src="recur.js"></script>
 <script src="notifs.js"></script>
 <script src="home.js"></script>
 <script src="settings.js"></script>

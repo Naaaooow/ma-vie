@@ -50,6 +50,7 @@ function makeDb(uid) {
     }
     A.COLS.forEach((c) => { data[c] = fresh[c]; emit(c, false); });
     saveCache();
+    if (A.recurRun) setTimeout(A.recurRun, 0); /* saisies qui se répètent : ajoute celles qui sont dues */
   }
   const db = {
     loadAll,
