@@ -74,9 +74,12 @@ A.afterPaint = () => { if (prevPaint) prevPaint(); A.fxFit(); };
 let fitT = 0; window.addEventListener('resize', () => { clearTimeout(fitT); fitT = setTimeout(A.fxFit, 120); });
 
 A.fluxCard = (m) => {
-  const f = A.moneyFlow(m), month = A.monthName(m);
-  const head = `<div class="head"><div><h2 class="h">Où va l’argent</h2><p class="lbl">${esc(month.replace(/^./, (c) => c.toUpperCase()))} : d’où il vient, où il part, jusqu’à ton portefeuille</p></div></div>`;
-  if (f.total < 1) return `<section class="card fx">${head}<p class="lbl" style="margin:0">Rien n’a encore bougé en ${esc(month)}. Dès qu’une opération ou un achat est noté, le flux du mois s’affiche ici.</p></section>`;
+  /* sur le mois affiché, ou sur toute son année (interrupteur Année / Mois) */
+  const yr = A.ui('fxp', 'm') === 'y', P = yr ? m.slice(0, 4) : m;
+  const f = A.moneyFlow(P), month = yr ? P : A.monthName(m), ofP = yr ? 'de l’année' : 'du mois';
+  const sw = A.seg('fxp', [['y', 'Année'], ['m', 'Mois']], yr ? 'y' : 'm');
+  const head = `<div class="head fx-head"><div><h2 class="h">Où va l’argent</h2><p class="lbl">${esc(month.replace(/^./, (c) => c.toUpperCase()))} : d’où il vient, où il part, jusqu’à ton portefeuille</p></div>${sw}</div>`;
+  if (f.total < 1) return `<section class="card fx">${head}<p class="lbl" style="margin:0">Rien n’a encore bougé en ${esc(month)}. Dès qu’une opération ou un achat est noté, le flux s’affiche ici.</p></section>`;
   const deep = f.inv > 0.5 && f.pl.length > 0;
   const src = place(f.src, f.total), dst = place(f.dst, f.total), pl0 = deep ? place(f.pl, f.inv) : [];
   const top = 44, y1 = top, ym = top + 72, y3 = top + 172, y4 = top + 322, H = deep ? y4 + 24 : y3 + 24;
@@ -93,11 +96,11 @@ A.fluxCard = (m) => {
     pl = pl0; let a = inv.x; const ki = inv.w / f.inv;
     pl.forEach((p) => { const w = p.v * ki; svg += rib(a, a + w, y3 + 20, p.x, p.x + p.w, y4, p.c, 0, p.v); a += w; });
   }
-  src.forEach((s, i) => { svg += bar(s.x, y1, s.w, 12, s.c); lab += label(s, top - 40, i === src.length - 1 && i > 0, false, 's' + i) + hit(s, y1, 12, f.total, 'de l’argent du mois'); });
+  src.forEach((s, i) => { svg += bar(s.x, y1, s.w, 12, s.c); lab += label(s, top - 40, i === src.length - 1 && i > 0, false, 's' + i) + hit(s, y1, 12, f.total, 'de l’argent ' + ofP); });
   svg += bar(1, ym, 98, 26, 'var(--ink)');
-  lab += `<div class="fx-mid" style="top:${ym}px">Argent du mois · ${A.money(f.total)}</div>`;
+  lab += `<div class="fx-mid" style="top:${ym}px">Argent ${ofP} · ${A.money(f.total)}</div>`;
   /* sorties, investi, gardé : des cases comme en bas, le nom écrit dedans s'il tient, sinon on touche la case */
-  dst.forEach((d, j) => { svg += bar(d.x, y3, d.w, 20, d.c); lab += onFlux(d, y3, 'd' + j) + hit(d, y3, 20, f.total, 'de l’argent du mois'); });
+  dst.forEach((d, j) => { svg += bar(d.x, y3, d.w, 20, d.c); lab += onFlux(d, y3, 'd' + j) + hit(d, y3, 20, f.total, 'de l’argent ' + ofP); });
   pl.forEach((p, i) => { svg += bar(p.x, y4, p.w, 20, p.c); lab += onFlux(p, y4, 'p' + i) + hit(p, y4, 20, f.inv, 'de l’investi'); });
   const aria = `Flux de ${month} : ` + f.src.map((s) => `${s.name} ${A.money(s.v)}`).join(', ') + ` ; vers ` + f.dst.map((d) => `${d.name} ${A.money(d.v)}`).join(', ') + (deep ? ` ; investi dans ` + f.pl.map((p) => `${p.name} ${A.money(p.v)}`).join(', ') : '');
   const sum = A.investSummary ? A.investSummary() : null;

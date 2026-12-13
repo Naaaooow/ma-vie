@@ -10,7 +10,7 @@ let current = null;
 
 const totals = (A.bizTotals = (ops, m) => {
   let inn = 0, out = 0, h = 0;
-  for (const o of ops) { if (!o.date || (m && o.date.slice(0, 7) !== m)) continue; if (o.kind === 'in') inn += o.amount || 0; else if (o.kind === 'out') out += o.amount || 0; else if (o.kind === 'time') h += o.hours || 0; }
+  for (const o of ops) { if (!o.date || (m && o.date.slice(0, m.length) !== m)) continue; if (o.kind === 'in') inn += o.amount || 0; else if (o.kind === 'out') out += o.amount || 0; else if (o.kind === 'time') h += o.hours || 0; }
   return { inn, out, res: inn - out, h };
 });
 const last12 = (ops) => { const r = []; for (let k = -11; k <= 0; k++) { const m = A.monthAdd(S.month, k); r.push({ m, res: totals(ops, m).res }); } return r; };

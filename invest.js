@@ -135,7 +135,7 @@ A.investCurve = () => { const to = disp(), out = []; if (!S.trades.length) retur
   return out; };
 A.investedIn = (m) => { const to = disp(); return { v: A.sum(S.trades.filter((t) => (t.date || '').slice(0, 7) === m), (t) => flow(t, to)), cur: to }; };
 /* argent placé dans le mois, par classe d'actif (actions, ETF, crypto…), en euros, achats moins ventes : sert au flux de l'Accueil */
-A.investFlowBy = (m) => { const by = {}; for (const t of S.trades) { if ((t.date || '').slice(0, 7) !== m) continue; const c = assetClass(t.ticker); by[c] = (by[c] || 0) + flow(t, 'EUR'); }
+A.investFlowBy = (m) => { const by = {}; for (const t of S.trades) { if ((t.date || '').slice(0, m.length) !== m) continue; const c = assetClass(t.ticker); by[c] = (by[c] || 0) + flow(t, 'EUR'); }
   return Object.entries(by).map(([k, v]) => ({ k, name: k, v })).sort((a, b) => b.v - a.v); };
 A.investSummary = () => { const s = stats(S.trades, disp()); return { ...s, cur: disp(), wallets: S.wallets.length }; };
 
