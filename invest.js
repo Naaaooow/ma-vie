@@ -2,7 +2,6 @@
 (() => {
 const A = window.App, S = A.S, esc = A.esc;
 const TYPES = ['CTO', 'PEA', 'PEA-PME', 'Assurance-vie', 'Crypto', 'Autre'];
-const STAT = { paid: ['Reçu', 'ok'], confirmed: ['Confirmé', 'acc'], estimated: ['Estimé', ''] };
 const EVK = { resultats: 'Résultats', ag: 'Assemblée générale', autre: 'Autre' };
 const tickId = (t) => String(t || '').trim().toUpperCase().replace(/[^A-Z0-9_.~:@+-]/g, '_').replace(/^\.+$/, '_') || '_';
 const inst = (t) => A.get('instruments', tickId(t));
@@ -313,34 +312,56 @@ function walletPage(id) {
 }
 
 /* ---------- dividendes ---------- */
+/* nombre de parts au moment d'un dividende : celui du versement automatique, sinon les parts détenues ce jour-là dans ce portefeuille */
+const divQty = (x) => { if (x.perShare > 0) return x.amount / x.perShare; const p = positions(S.trades.filter((t) => t.wallet === x.wallet), x.date)[tickId(x.ticker)]; return p ? p.qty : null; };
+const qtyTxt = (q) => q == null ? '—' : String(+q.toFixed(4)).replace('.', ',');
+const dateLong = (d) => new Date(d + 'T00:00').toLocaleDateString('fr-FR', { day: 'numeric', month: 'long', year: 'numeric' });
+const DVS = { paid: ['Payé', 'dv-p'], confirmed: ['Confirmé', 'dv-c'], estimated: ['Estimé', 'dv-e'] };
+/* versements : en lecture seule (récupérés tout seuls chaque soir), du plus ancien des 12 derniers mois au plus lointain à venir */
 function divTable(list, title) {
-  const up = list.filter((x) => x.date >= A.TODAY).sort((a, b) => a.date.localeCompare(b.date));
-  const past = list.filter((x) => x.date < A.TODAY).sort((a, b) => b.date.localeCompare(a.date)).slice(0, S.ui.limit || 30);
-  const row = (x) => { const st = STAT[x.status] || STAT.estimated, i = inst(x.ticker); return `<tr><td><div style="font-weight:600">${esc(i?.name || x.ticker)}</div><div class="lbl" style="font-size:12px">${esc(x.ticker)}${x.auto ? ` · <span title="${x.status === 'estimated' ? 'Estimé d’après le versement de l’an dernier, avec tes parts actuelles' : 'Date de détachement et montant brut, avant impôt ou retenue à la source'}">automatique</span>` : ''}</div></td><td>${esc(A.get('wallets', x.wallet)?.name || '—')}</td><td><span class="pill ${st[1]}">${st[0]}</span></td><td>${esc(A.dayLabel(x.date))}</td><td class="n" style="font-weight:600">${A.money(x.amount, false, x.currency || curOf(x.ticker, x.wallet))}</td>
-    <td class="n">${x.status !== 'paid' ? `<button class="btn ghost sm" type="button" data-act="div-paid" data-id="${esc(x.id)}">Marquer reçu</button>` : ''}<button class="btn ghost sm" type="button" data-act="div-edit" data-id="${esc(x.id)}">Modifier</button><button class="btn ghost sm" type="button" data-act="div-del" data-id="${esc(x.id)}">Supprimer</button></td></tr>`; };
-  return `<section class="card"><div class="head"><h2 class="h">${title}</h2><button class="btn sm" type="button" data-act="div-new">+ Dividende</button></div>
-  ${list.length ? `<div class="scroll"><table class="stack"><thead><tr><th>Société</th><th>Portefeuille</th><th>Statut</th><th>Date</th><th class="n">Montant</th><th></th></tr></thead><tbody>${up.length ? `<tr><td colspan="6" class="lbl" style="font-weight:600">À venir</td></tr>${up.map(row).join('')}` : ''}${past.length ? `<tr><td colspan="6" class="lbl" style="font-weight:600">Passés</td></tr>${past.map(row).join('')}` : ''}</tbody></table></div>` : '<p class="lbl">Aucun dividende pour l’instant. Ceux de tes actions et ETF sont récupérés tout seuls chaque soir ; tu peux aussi en ajouter à la main.</p>'}</section>`;
+  const from = A.addDays(A.TODAY, -365), rows = list.filter((x) => x.date >= from).sort((a, b) => a.date.localeCompare(b.date) || String(a.ticker).localeCompare(String(b.ticker)));
+  const row = (x) => { const st = DVS[x.status] || DVS.estimated, i = inst(x.ticker), name = i?.name || x.ticker;
+    return `<tr><td><div class="dv-co"><span class="av">${esc((name || '?')[0].toUpperCase())}</span><div><div style="font-weight:600">${esc(name)}</div><div class="lbl" style="font-size:12px">${esc(i?.ysym || x.ticker)}</div></div></div></td><td><span class="dv-pill ${st[1]}">${st[0]}</span></td><td>${esc(dateLong(x.date))}</td><td class="n">${qtyTxt(divQty(x))}</td><td class="n" style="font-weight:700">${A.money(conv(x.amount || 0, x.currency || curOf(x.ticker, x.wallet), disp()), false, disp())}</td></tr>`; };
+  return `<section class="card"><div class="head"><h2 class="h">${title}</h2></div>
+  ${rows.length ? `<div class="scroll"><table class="stack dv-tab"><thead><tr><th>Société</th><th>Statut</th><th>Date</th><th class="n">Quantité</th><th class="n">Revenu</th></tr></thead><tbody>${rows.map(row).join('')}</tbody></table></div>` : '<p class="lbl">Aucun dividende pour l’instant. Ceux de tes actions et ETF sont récupérés tout seuls chaque soir, avec la mise à jour des prix.</p>'}</section>`;
 }
+/* échelle « ronde » pour les graduations : 1, 2, 2,5, 3, 5 × 10^n */
+const niceMax = (v) => { if (!(v > 0)) return 1; const p = Math.pow(10, Math.floor(Math.log10(v))), n = v / p; return [1, 1.5, 2, 2.5, 3, 4, 5, 6, 8, 10].find((x) => x >= n) * p; };
 function dividendsPage() {
-  const to = disp(), list = divsOf(), st = stats(S.trades, to);
-  const rec = divSum(list, to, last365), thisY = divSum(list, to, (x) => x.status === 'paid' && x.date.slice(0, 4) === A.TODAY.slice(0, 4) && x.date <= A.TODAY);
-  const conf = divSum(list, to, (x) => x.status === 'confirmed' && x.date >= A.TODAY), est = divSum(list, to, (x) => x.status === 'estimated' && x.date >= A.TODAY);
-  const curM = A.TODAY.slice(0, 7), cols = [];
-  for (let k = -12; k <= 12; k++) {
-    const m = A.monthAdd(curM, k), inM = list.filter((x) => (x.date || '').slice(0, 7) === m);
-    const p = divSum(inM, to, (x) => x.status === 'paid'), c = divSum(inM, to, (x) => x.status === 'confirmed'), e = divSum(inM, to, (x) => x.status === 'estimated');
-    cols.push({ m, p, c, e, t: p + c + e });
-  }
-  const max = Math.max(1, ...cols.map((c) => c.t));
-  const chart = `<div class="chart" role="img" aria-label="Dividendes par mois, 12 mois passés et 12 à venir" style="padding-top:18px">${cols.map((c, i) => `<div class="col${c.m === curM ? ' today' : ''}" title="${esc(A.monthLong(c.m))} : ${esc(A.money(c.t, false, to))}"><em>${c.t ? esc(c.t < 100 ? c.t.toFixed(2).replace('.', ',') : kfmt(c.t)) : ''}</em><div class="up" style="flex-grow:1;flex-direction:column;justify-content:flex-end;align-items:center">${[['e', 'var(--accent-dim)'], ['c', 'var(--accent)'], ['p', 'var(--gain)']].map(([k, col]) => c[k] ? `<i style="height:${(c[k] / max * 100).toFixed(1)}%;background:${col};border-radius:3px;margin-top:1px"></i>` : '').join('')}</div><small>${i % 3 === 0 ? esc(A.monthShort(c.m)) : ''}</small></div>`).join('')}</div>`;
-  return `${A.status()}${A.hero({ title: 'Investissements', acts: ['<button class="btn pri" type="button" data-act="div-new">+ Dividende</button>', btnImp()], more: [['tr-new', '+ Transaction'], ['inv-refresh', 'Actualiser les prix']] })}${tabs('inv-dividendes')}
-  <div class="kpis">
-    ${A.kpi('Reçus sur 12 mois', A.money(rec, false, to), 'Cette année : ' + A.money(thisY, false, to))}
-    ${A.kpi('À venir', A.money(conf + est, false, to), `<span class="meter" style="display:flex;margin:4px 0 6px"><i style="width:${conf + est ? (conf / (conf + est) * 100).toFixed(0) : 0}%"></i><i style="width:${conf + est ? (est / (conf + est) * 100).toFixed(0) : 0}%;background:var(--accent-dim)"></i></span>Confirmé ${A.money(conf, false, to)} · estimé ${A.money(est, false, to)}`)}
-    ${A.kpi('Rendement', A.pct(st.value ? rec / st.value : 0, false), 'Reçu sur 12 mois / valeur actuelle', 'pos')}
-    ${A.kpi('Par mois', A.money(rec / 12, false, to), 'En moyenne sur 12 mois')}
-  </div>
-  <section class="card"><div class="head"><div><h2 class="h">Calendrier des dividendes</h2><p class="lbl" style="margin-top:4px">12 mois passés et 12 à venir, en ${to === 'USD' ? '$' : '€'}. Récupérés tout seuls chaque soir pour tes actions et ETF (montants bruts).</p></div><div class="legend2"><span><i style="background:var(--gain)"></i>Reçu</span><span><i style="background:var(--accent)"></i>Confirmé</span><span><i style="background:var(--accent-dim)"></i>Estimé</span></div></div>${chart}</section>
+  const to = disp(), list = divsOf(), st = stats(S.trades, to), Y = A.TODAY.slice(0, 4), curM = A.TODAY.slice(0, 7);
+  const sumM = (m, f) => divSum(list.filter((x) => (x.date || '').slice(0, 7) === m), to, f);
+  const P = (x) => x.status === 'paid', C = (x) => x.status === 'confirmed', E = (x) => x.status === 'estimated';
+  /* 1) reçus sur 12 mois */
+  const rec = divSum(list, to, last365), recY = divSum(list, to, (x) => P(x) && x.date.slice(0, 4) === Y && x.date <= A.TODAY);
+  const last12 = Array.from({ length: 12 }, (_, k) => A.monthAdd(curM, k - 11)).map((m) => sumM(m, P));
+  /* 2) revenus de l'année (versés et à venir) */
+  const yearMs = Array.from({ length: 12 }, (_, k) => `${Y}-${String(k + 1).padStart(2, '0')}`), yearV = yearMs.map((m) => sumM(m, () => true)), yearT = A.sum(yearV, (v) => v);
+  /* 3) à venir ; 4) rendement prévisionnel sur les 12 prochains mois */
+  const conf = divSum(list, to, (x) => C(x) && x.date >= A.TODAY), est = divSum(list, to, (x) => E(x) && x.date >= A.TODAY), up = conf + est;
+  const fwd = divSum(list, to, (x) => !P(x) && x.date >= A.TODAY && x.date <= A.addDays(A.TODAY, 365));
+  const mini = (vals, cls, hi) => { const mx = Math.max(...vals, 0); return `<div class="dv-mini ${cls}">${vals.map((v, i) => `<i class="${i === hi ? 'hi' : ''}" style="height:${mx ? Math.max(2, v / mx * 100).toFixed(0) : 2}%"></i>`).join('')}</div>`; };
+  const M = (v) => A.money(v, false, to);
+  const cards = `<div class="dv-kpis">
+    <section class="card dv-k"><p class="dv-t">Revenus reçus</p><p class="dv-v">${M(rec)}</p>${mini(last12, 'g', 11)}<p class="dv-f"><span>${Y} <b class="pos">${M(recY)}</b></span><span>12 derniers mois <b>${M(rec)}</b></span><span>Moy. mensuelle <b>${M(rec / 12)}</b></span></p></section>
+    <section class="card dv-k"><p class="dv-t">Revenus annuels</p><p class="dv-v">${M(yearT)}</p>${mini(yearV, 'y', +A.TODAY.slice(5, 7) - 1)}<p class="dv-f"><span>Payé <b class="pos">${M(recY)}</b></span><span><b>${M(yearT / 12)}</b> / mois</span></p></section>
+    <section class="card dv-k"><p class="dv-t">À venir</p><p class="dv-v">${M(up)}</p><div class="dv-split"><i class="c" style="flex:${conf || (up ? 0 : 1)}"></i><i class="e" style="flex:${est || (up ? 0 : 1)}"></i></div><p class="dv-f"><span><i class="dot c"></i>Confirmé <b>${M(conf)}</b></span><span><i class="dot e"></i>Estimé <b>${M(est)}</b></span></p></section>
+    <section class="card dv-k"><p class="dv-t">Rendement</p><div class="dv-r"><p class="dv-v" style="color:var(--dv-y)">${A.pct(st.value ? fwd / st.value : 0, false)}</p><p class="lbl">Prévisionnel<br><b style="color:var(--ink)">${M(fwd)} / an</b></p></div></section>
+  </div>`;
+  /* calendrier : 12 mois passés et 6 à venir, barres empilées (payé, confirmé, estimé) */
+  const ms = Array.from({ length: 19 }, (_, k) => A.monthAdd(curM, k - 12)), cols = ms.map((m) => ({ m, p: sumM(m, P), c: sumM(m, C), e: sumM(m, E) }));
+  const top = niceMax(Math.max(...cols.map((c) => c.p + c.c + c.e))), ticks = [0, 1, 2, 3, 4, 5].map((k) => top * k / 5);
+  const sel = cols.find((c) => c.m === A.ui('dvm', curM)) || cols[12], nn = (v) => (v < 10 ? +v.toFixed(2) : Math.round(v)).toLocaleString('fr-FR');
+  const dayFrac = (+A.TODAY.slice(8, 10) - 0.5) / new Date(+Y, +A.TODAY.slice(5, 7), 0).getDate();
+  const plot = `<div class="dv-cal"><div class="dv-plot">${ticks.map((t) => `<div class="dv-g" style="bottom:${(t / top * 100).toFixed(2)}%"><span>${nn(t)}</span></div>`).join('')}
+    <div class="dv-now" style="left:${((12 + dayFrac) / 19 * 100).toFixed(2)}%"><span>Aujourd’hui</span></div>
+    <div class="dv-cols">${cols.map((c) => `<button type="button" class="dv-col${c.m === sel.m ? ' on' : ''}" data-act="ui" data-k="dvm" data-v="${c.m}" aria-label="${esc(A.monthLong(c.m))} : payé ${esc(M(c.p))}, confirmé ${esc(M(c.c))}, estimé ${esc(M(c.e))}">
+      <span class="dv-bar" style="height:${((c.p + c.c + c.e) / top * 100).toFixed(2)}%"><i class="e" style="flex:${c.e}"></i><i class="c" style="flex:${c.c}"></i><i class="p" style="flex:${c.p}"></i></span>
+      <span class="dv-tip"><b>${esc(A.monthLong(c.m))}</b><span><i class="dot p"></i>Payé ${esc(M(c.p))}</span><span><i class="dot c"></i>Confirmé ${esc(M(c.c))}</span><span><i class="dot e"></i>Estimé ${esc(M(c.e))}</span></span></button>`).join('')}</div></div>
+    <div class="dv-x">${cols.map((c, i) => `<span>${i % 3 === 0 ? esc(A.monthShort(c.m) + ' ' + c.m.slice(2, 4)) : ''}</span>`).join('')}</div>
+    <div class="dv-legend"><span class="lbl">${esc(A.monthLong(sel.m).replace(/^./, (x) => x.toUpperCase()))}</span><span><i class="dot p"></i>Payé <b>${M(sel.p)}</b></span><span><i class="dot c"></i>Confirmé <b>${M(sel.c)}</b></span><span><i class="dot e"></i>Estimé <b>${M(sel.e)}</b></span></div></div>`;
+  return `${A.status()}${A.hero({ title: 'Investissements', acts: [btnImp()], more: [['div-new', '+ Dividende'], ['tr-new', '+ Transaction'], ['inv-refresh', 'Actualiser les prix']] })}${tabs('inv-dividendes')}
+  ${cards}
+  <section class="card"><div class="head"><div><h2 class="h">Calendrier des dividendes</h2><p class="lbl" style="margin-top:4px">Récupérés tout seuls chaque soir pour tes actions et ETF, montants bruts en ${to === 'USD' ? '$' : '€'}. Touche un mois pour le détail.</p></div></div>${plot}</section>
   ${divTable(list, 'Versements')}`;
 }
 
