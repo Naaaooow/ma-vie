@@ -6,6 +6,13 @@ const STAT = { paid: ['Reçu', 'ok'], confirmed: ['Confirmé', 'acc'], estimated
 const EVK = { resultats: 'Résultats', ag: 'Assemblée générale', autre: 'Autre' };
 const tickId = (t) => String(t || '').trim().toUpperCase().replace(/[^A-Z0-9_.~:@+-]/g, '_').replace(/^\.+$/, '_') || '_';
 const inst = (t) => A.get('instruments', tickId(t));
+/* code ISIN : 2 lettres (pays), 9 caractères, 1 chiffre de contrôle (formule de Luhn) */
+const isIsin = (v) => {
+  const s = String(v || '').trim().toUpperCase(); if (!/^[A-Z]{2}[A-Z0-9]{9}\d$/.test(s)) return false;
+  const d = s.split('').map((c) => (/\d/.test(c) ? c : String(c.charCodeAt(0) - 55))).join('');
+  let sum = 0, dbl = false; for (let i = d.length - 1; i >= 0; i--) { let n = +d[i]; if (dbl) { n *= 2; if (n > 9) n -= 9; } sum += n; dbl = !dbl; }
+  return sum % 10 === 0;
+};
 /* classe d'actif : choisie à la main sur le titre, sinon devinée (portefeuille crypto, nom, secteur) */
 const CLASSES = ['Actions', 'ETF', 'Crypto', 'Obligations', 'Private equity', 'Matières premières', 'Immobilier', 'Monétaire', 'Autre'];
 const CRYPTO = /^(BTC|XBT|ETH|SOL|XRP|ADA|DOT|DOGE|AVAX|LINK|LTC|BNB|MATIC|POL|ATOM|TRX|SHIB|UNI|XLM|ALGO|NEAR|APT|ARB|OP|SUI|TON|PEPE|USDT|USDC|DAI|EURC)([-_.]?(USD|EUR|USDT))?$/;
@@ -148,7 +155,7 @@ function banners(trs) {
     const age = last ? Math.round((new Date(A.TODAY) - new Date(last)) / 864e5) : null;
     if (age == null || age > 3) out += `<p class="banner">${age == null ? 'Les prix n’ont pas encore été mis à jour' : 'Certains prix datent de ' + age + ' jours'}. <button class="btn sm" type="button" data-act="inv-refresh" style="margin-left:8px">Actualiser les prix</button></p>`;
     const miss = (A.setting('prices').failed || []).filter((t) => held.some((l) => l.ticker === tickId(t)));
-    if (miss.length) out += `<p class="banner">Prix introuvable automatiquement pour ${esc(miss.join(', '))} : vérifie le symbole (ex. TTE.PA pour Paris) ou saisis le prix à la main. <button class="btn sm" type="button" data-act="inv-prices" style="margin-left:8px">Saisir un prix</button></p>`;
+    if (miss.length) out += `<p class="banner">Prix introuvable automatiquement pour ${esc(miss.join(', '))} : indique son code ISIN (12 caractères, sur ton relevé ou la fiche du titre chez ton courtier), ou saisis le prix à la main. ${miss.slice(0, 3).map((t) => `<button class="btn sm" type="button" data-act="inst-edit" data-id="${esc(tickId(t))}" style="margin-left:8px">ISIN de ${esc(t)}</button>`).join('')}<button class="btn sm" type="button" data-act="inv-prices" style="margin-left:8px">Saisir un prix</button></p>`;
   }
   const curs = new Set(S.wallets.map((w) => w.currency).concat(S.instruments.map((i) => i.currency)).filter(Boolean));
   if (curs.size > 1 && !rate()) out += '<p class="banner">Tu as des montants en $ et en € : indique le taux de change dans « Mettre à jour les prix » pour les additionner correctement.</p>';
@@ -219,6 +226,16 @@ A.refreshPrices = async (manual) => {
     if (manual) A.toast(data && data.skipped ? 'Les prix sont déjà à jour' : r ? r.ok.length + ' prix actualisé' + (r.ok.length > 1 ? 's' : '') + (r.failed.length ? ' · introuvable : ' + r.failed.join(', ') : '') : 'Prix actualisés');
   } catch (e) { if (manual) A.toast('Les sources de prix ne répondent pas pour l’instant. Réessaie plus tard.'); }
   finally { pricing = false; }
+};
+/* cours d'un seul titre, tout de suite (après avoir indiqué son ISIN) */
+const findPrice = async (k) => {
+  if (!A.callFn || S.offline) return;
+  A.toast('Recherche du cours…');
+  try {
+    const { data, error } = await A.callFn('prix', { only: k }); if (error) throw error;
+    const r = data && data.report && data.report[0], m = r && r.ok[0] && r.ok[0].match(/ ([\d.e+-]+) ([A-Z]{3}) \((\w+)(?: (\S+))?\)$/);
+    A.toast(m ? `Cours trouvé : ${A.money(+m[1], false, m[2])}${m[4] ? ' (' + m[4] + ')' : ''}` : r && r.failed.length ? 'Cours introuvable, même avec l’ISIN. Vérifie le code ou saisis le prix à la main.' : 'Ce titre n’est plus détenu : pas de cours à chercher.');
+  } catch (e) { A.toast('Les sources de prix ne répondent pas pour l’instant. Réessaie plus tard.'); }
 };
 const pricesNote = () => { const at = A.setting('prices').at; if (!at) return ''; const d = new Date(at), today = d.toDateString() === new Date().toDateString(); return ' · prix ' + (today ? 'à jour à ' + d.toLocaleTimeString('fr-FR', { hour: '2-digit', minute: '2-digit' }) : 'du ' + d.toLocaleDateString('fr-FR', { day: 'numeric', month: 'short' })); };
 const heroVal = (st, to, label) => ({ label, value: A.money(st.value, false, to), chip: st.cost || st.value ? `${A.money(st.latent, true, to)} · ${A.pct(st.cost ? st.latent / st.cost : 0)} depuis l’achat` : '', ccls: A.cls(st.latent) });
@@ -383,12 +400,13 @@ function formTrade(t, walletId) {
   A.open(t ? 'Modifier la transaction' : 'Nouvelle transaction', `
   ${A.radios('side', [['buy', 'Achat'], ['sell', 'Vente']], v.side)}
   <div class="two">${A.field('Portefeuille', `<select name="wallet">${walletOpts(v.wallet)}</select>`)}${A.field('Date', `<input type="date" name="date" value="${esc(v.date)}">`)}</div>
-  <div class="two">${A.field('Symbole (ticker)', `<input name="ticker" list="tkList" value="${esc(v.ticker || '')}" placeholder="Ex. NVDA, TTE.PA" maxlength="20" autocapitalize="characters" data-oninput="tick" required><datalist id="tkList">${tickers().map((x) => `<option value="${esc(x)}">`).join('')}</datalist>`)}${A.field('Nom de la société', `<input name="name" value="${esc(i?.name || '')}" placeholder="Ex. NVIDIA" maxlength="80">`)}</div>
+  <div class="two">${A.field('Symbole (ticker)', `<input name="ticker" list="tkList" value="${esc(v.ticker || '')}" placeholder="Ex. NVDA, TTE.PA ou un ISIN" maxlength="20" autocapitalize="characters" data-oninput="tick" required><datalist id="tkList">${tickers().map((x) => `<option value="${esc(x)}">`).join('')}</datalist>`)}${A.field('Nom de la société', `<input name="name" value="${esc(i?.name || '')}" placeholder="Ex. NVIDIA" maxlength="80">`)}</div>
   <div class="two">${A.field('Quantité', `<input name="qty" inputmode="decimal" value="${esc(A.dec(v.qty))}" placeholder="Ex. 5">`)}${A.field('Prix unitaire', `<input name="price" inputmode="decimal" value="${esc(A.dec(v.price))}" placeholder="Ex. 139,29">`)}</div>
   <div class="two">${A.field('Frais', `<input name="fees" inputmode="decimal" value="${esc(A.dec(v.fees))}" placeholder="0">`)}${A.field('Devise du titre', `<select name="currency">${A.options([['EUR', '€ Euro'], ['USD', '$ Dollar']], i?.currency || walletCur(v.wallet))}</select>`)}</div>
   ${A.field('Note', `<input name="note" value="${esc(v.note || '')}" maxlength="80" placeholder="Facultatif, ex. frais de transfert">`)}
   <div class="two">${A.field('Secteur', `<input name="sector" list="secList" value="${esc(i?.sector || '')}" placeholder="Facultatif" maxlength="40"><datalist id="secList">${sectors().map((x) => `<option value="${esc(x)}">`).join('')}</datalist>`)}${A.field('Pays', `<input name="country" list="cnList" value="${esc(i?.country || '')}" placeholder="Facultatif" maxlength="40"><datalist id="cnList">${countries().map((x) => `<option value="${esc(x)}">`).join('')}</datalist>`)}</div>`, (f) => {
-    const ticker = tickId(f.ticker); if (!f.ticker.trim()) return 'Indique le symbole du titre, par exemple NVDA.';
+    const ticker = tickId(f.ticker); if (!f.ticker.trim()) return 'Indique le symbole du titre (par exemple NVDA) ou son code ISIN.';
+    if (/^[A-Z]{2}[A-Z0-9]{9}\d$/.test(ticker) && !isIsin(ticker)) return 'Ce code ISIN ne semble pas valide : vérifie les 12 caractères (ex. FR0011871128).';
     const qty = A.num(f.qty), price = A.num(f.price), fees = f.fees ? A.num(f.fees) : 0;
     if (!(qty > 0)) return 'Indique une quantité positive.'; if (!(price > 0)) return 'Indique un prix unitaire positif.'; if (!(fees >= 0)) return 'Les frais doivent être un nombre positif ou nul.';
     if (!f.date) return 'Choisis une date.';
@@ -396,9 +414,11 @@ function formTrade(t, walletId) {
     A.put('trades', t ? t.id : A.uid(), { ...(t ? A.strip(t) : {}), wallet: f.wallet, side: f.side, ticker, qty, price, fees, date: f.date, note: (f.note || '').trim(), created: (t && t.created) || A.now() });
     const ex = inst(ticker), d = ex ? A.strip(ex) : { ticker, history: [] };
     const nd = { ...d, ticker, name: f.name.trim() || d.name || ticker, currency: f.currency, sector: f.sector.trim() || d.sector || '', country: f.country.trim() || d.country || '' };
+    if (isIsin(ticker) && !nd.isin) nd.isin = ticker;
     if (nd.price == null || !nd.priceDate || nd.priceDate <= f.date) { nd.price = price; nd.priceDate = f.date; nd.history = addHist(nd.history, f.date, price); }
     A.put('instruments', ticker, nd);
     if (!t) A.toast((f.side === 'sell' ? 'Vente' : 'Achat') + ' ajouté');
+    if (!ex && isIsin(ticker)) setTimeout(() => findPrice(ticker), 600);
   }, t ? 'Enregistrer' : 'Ajouter');
 }
 const addHist = (h, d, p) => (h || []).filter((x) => x[0] !== d).concat([[d, p]]).sort((a, b) => a[0].localeCompare(b[0])).slice(-400);
@@ -444,13 +464,17 @@ function formInst(k) {
   const i = inst(k) || { ticker: k };
   A.open('Titre ' + esc(k), `${A.field('Nom de la société', `<input name="name" value="${esc(i.name || '')}" maxlength="80">`)}
   <div class="two">${A.field('Secteur', `<input name="sector" list="secList" value="${esc(i.sector || '')}" maxlength="40"><datalist id="secList">${sectors().map((x) => `<option value="${esc(x)}">`).join('')}</datalist>`)}${A.field('Pays', `<input name="country" list="cnList" value="${esc(i.country || '')}" maxlength="40"><datalist id="cnList">${countries().map((x) => `<option value="${esc(x)}">`).join('')}</datalist>`)}</div>
+  ${A.field('Code ISIN', `<input name="isin" value="${esc(i.isin || '')}" maxlength="14" autocapitalize="characters" placeholder="Ex. FR0011871128"><small class="lbl">${i.ysym ? `Cours trouvé avec l’ISIN : ${esc(i.ysym)}` : 'Si le prix n’est pas trouvé avec le symbole. 12 caractères, sur ton relevé ou la fiche du titre chez ton courtier.'}</small>`)}
   ${A.field('Classe d’actif', `<select name="cls">${A.options([['', 'Automatique : ' + guessClass(tickId(k))]].concat(CLASSES.map((x) => [x, x])), CLASSES.includes(i.cls) ? i.cls : '')}</select>`)}
   <div class="two">${A.field('Prix actuel', `<input name="price" inputmode="decimal" value="${esc(A.dec(i.price))}">`)}${A.field('Devise', `<select name="currency">${A.options([['EUR', '€ Euro'], ['USD', '$ Dollar']], i.currency || 'EUR')}</select>`)}</div>`, (f) => {
     const p = f.price ? A.num(f.price) : i.price; if (f.price && !(p > 0)) return 'Prix invalide.';
+    const isin = (f.isin || '').trim().toUpperCase().replace(/\s+/g, ''); if (isin && !isIsin(isin)) return 'Ce code ISIN ne semble pas valide : vérifie les 12 caractères (ex. FR0011871128).';
     const base = i.id ? A.strip(i) : { ticker: k, history: [] };
-    const nd = { ...base, name: f.name.trim() || k, sector: f.sector.trim(), country: f.country.trim(), currency: f.currency, cls: CLASSES.includes(f.cls) ? f.cls : '' };
+    const nd = { ...base, name: f.name.trim() || k, sector: f.sector.trim(), country: f.country.trim(), currency: f.currency, cls: CLASSES.includes(f.cls) ? f.cls : '', isin };
+    const newIsin = isin && isin !== (i.isin || ''); if (isin !== (i.isin || '')) delete nd.ysym;
     if (p !== i.price) { nd.price = p; nd.priceDate = A.TODAY; nd.history = addHist(base.history, A.TODAY, p); }
     A.put('instruments', tickId(k), nd);
+    if (newIsin) setTimeout(() => findPrice(tickId(k)), 600);
   });
 }
 function formDiv(x, walletId) {
