@@ -427,3 +427,6 @@
 :root:is([data-design=flux],[data-design=verre]) .ph:has(.ph-ring)>.ph-ring{grid-column:2;grid-row:1 / span 4;align-self:center}
 :root:is([data-design=flux],[data-design=verre]) .ph:has(.ph-ring)>.ph-acts{grid-column:1 / -1}
 :root[data-design=verre] .ph:has(.ph-ring) .ph-v{font-size:clamp(32px,9vw,52px)}
+
+/* en-tête aligné à gauche : le menu du titre s'ouvre sous le titre, aligné à gauche */
+:root:is([data-design=flux],[data-design=verre]) .ph details.sw>.menu{left:0;right:auto;transform:none}

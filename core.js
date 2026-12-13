@@ -434,6 +434,15 @@ document.addEventListener('keydown', (e) => { if (e.key === 'Escape') closeMenus
 A.smooth = (fn) => { if (document.startViewTransition && !A.calm.matches && !document.hidden) document.startViewTransition(fn); else fn(); };
 document.addEventListener('visibilitychange', () => { if (document.visibilityState !== 'visible') return; if (A.refreshPrices) setTimeout(() => A.refreshPrices(false), 1500); });
 window.addEventListener('hashchange', () => { S.ui.limit = null; A.render(); window.scrollTo(0, 0); });
+/* un menu déroulant ne sort jamais de l'écran : à l'ouverture, on le décale si besoin */
+document.addEventListener('toggle', (e) => {
+  const d = e.target; if (!(d instanceof HTMLDetailsElement) || !d.open) return;
+  const m = d.querySelector(':scope > .menu'); if (!m) return;
+  m.style.marginLeft = '';
+  const r = m.getBoundingClientRect(), vw = document.documentElement.clientWidth, pad = 10;
+  const dx = r.left < pad ? pad - r.left : r.right > vw - pad ? vw - pad - r.right : 0;
+  if (dx) m.style.marginLeft = Math.round(dx) + 'px';
+}, true);
 
 /* ---------- thème ---------- */
 const themeBtn = document.getElementById('themeBtn');
