@@ -198,9 +198,31 @@ async function boot() {
     if (ev === 'PASSWORD_RECOVERY') return newPasswordScreen();
     if (ev === 'SIGNED_IN' && session && !entered && !/type=recovery/.test(location.hash)) enter(session.user);
   });
+  /* déjà connecté sur cet appareil : on ouvre tout de suite avec les données gardées ici,
+     sans attendre que Supabase renouvelle la connexion (ce renouvellement peut rester bloqué sur iPhone) */
+  const stored = /type=recovery/.test(location.hash) ? null : storedUser(c.url);
+  if (stored) enter(stored);
+  const slowT = setTimeout(() => {
+    if (entered) return;
+    shell('<div class="card gatecard"><h1 class="h">La connexion est lente</h1><p>Vérifie ta connexion internet, puis réessaie.</p><button class="btn pri" type="button" id="retryBoot">Réessayer</button></div>');
+    document.getElementById('retryBoot').addEventListener('click', () => location.reload());
+  }, 8000);
   const { data } = await sb.auth.getSession().catch(() => ({ data: {} }));
+  clearTimeout(slowT);
   if (/type=recovery/.test(location.hash)) return;
-  if (data && data.session) enter(data.session.user); else loginScreen(new URLSearchParams(location.search).has('inscription') ? 'up' : 'in');
+  if (data && data.session) return enter(data.session.user);
+  /* ouvert depuis l'appareil mais la connexion n'est plus valable : Supabase l'a effacée, on recharge pour afficher la connexion */
+  if (entered) { if (!storedUser(c.url)) location.reload(); return; }
+  loginScreen(new URLSearchParams(location.search).has('inscription') ? 'up' : 'in');
+}
+/* la connexion que Supabase garde sur l'appareil (lue sans attendre le réseau) */
+function storedUser(url) {
+  try {
+    const k = `sb-${new URL(url).hostname.split('.')[0]}-auth-token`, o = JSON.parse(localStorage.getItem(k) || 'null');
+    let u = o && (o.user || (o.currentSession && o.currentSession.user));
+    if (!u) { const x = JSON.parse(localStorage.getItem(k + '-user') || 'null'); u = x && (x.user || x); }
+    return o && u && u.id ? u : null;
+  } catch (e) { return null; }
 }
 
 const syncBar = () => { const c = getComputedStyle(document.querySelector('.side')).backgroundColor; document.querySelectorAll('meta[name=theme-color]').forEach((m) => m.setAttribute('content', c)); };
